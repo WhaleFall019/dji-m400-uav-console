@@ -1,0 +1,10 @@
+std_msgs/Header header
+int16 OWNER_UNKNOWN=-1
+int16 OWNER_RC=0
+int16 OWNER_MSDK=1
+int16 OWNER_INTERNAL=2
+int16 OWNER_SDK=4
+int16 owner
+int16 event_reason
+uint64 event_sequence
+bool held_by_bridge

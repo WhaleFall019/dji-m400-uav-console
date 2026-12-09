@@ -1,0 +1,17 @@
+[Unit]
+Description=NX3 parking simulation Qwen3-1.7B model
+After=network.target
+
+[Service]
+Type=simple
+User=amov
+WorkingDirectory=/home/amov/UAV_AI/parking_scene
+ExecStart=/usr/bin/python3 /home/amov/UAV_AI/parking_scene/start-model.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

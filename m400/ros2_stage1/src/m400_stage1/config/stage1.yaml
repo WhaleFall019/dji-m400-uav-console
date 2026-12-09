@@ -1,0 +1,12 @@
+m400_flight_bridge:
+  ros__parameters:
+    backend: disabled
+    previous_psdk_socket: /workspace/m400/app/control-ipc/psdk.sock
+    joystick_hz: 20
+    command_timeout_ms: 350
+    authority_idle_ms: 3000
+    action_timeout_s: 40
+    hover_ms: 1000
+    max_horizontal_mps: 1.0
+    max_vertical_mps: 0.5
+    max_yaw_rate_radps: 0.2617993878

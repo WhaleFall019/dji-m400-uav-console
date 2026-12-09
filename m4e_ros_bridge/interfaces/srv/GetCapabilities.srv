@@ -1,0 +1,7 @@
+---
+bool sdk_ready
+bool motion_available
+string motion_reason
+string[] services
+string[] actions
+string[] topics

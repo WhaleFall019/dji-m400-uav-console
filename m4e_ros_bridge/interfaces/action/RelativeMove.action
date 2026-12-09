@@ -1,0 +1,9 @@
+# Displacement in the aircraft's initial FLU frame, in metres.
+float64 forward_m
+float64 left_m
+float64 up_m
+---
+bool success
+string reason
+---
+string phase

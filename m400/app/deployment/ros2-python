@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+prefix="${M4E_ROS2_PREFIX:-/opt/ros/humble}"
+if [[ ! -d "$prefix/share/ament_index" ]]; then
+  printf '%s\n' "ROS2 Humble runtime unavailable at $prefix" >&2
+  exit 1
+fi
+export AMENT_PREFIX_PATH="$prefix${AMENT_PREFIX_PATH:+:$AMENT_PREFIX_PATH}"
+export PYTHONPATH="/workspace/m400/app:$prefix/local/lib/python3.10/dist-packages:$prefix/lib/python3.10/site-packages:$prefix/ubuntu/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
+export LD_LIBRARY_PATH="$prefix/lib:$prefix/ubuntu/lib/aarch64-linux-gnu:$prefix/ubuntu/usr/lib/aarch64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
+export ROS_LOCALHOST_ONLY="${ROS_LOCALHOST_ONLY:-1}"
+export ROS_DISTRO=humble
+export LANG=C.UTF-8
+case "${1-}" in
+  /workspace/m400/app/json_to_ros2.py) shift; set -- -m ros_bridge.json_to_ros2 "$@" ;;
+  /workspace/m400/app/ros2_bridge.py) shift; set -- -m ros_bridge.ros2_bridge "$@" ;;
+esac
+exec /usr/bin/python3 -B "$@"

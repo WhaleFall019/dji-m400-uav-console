@@ -1,0 +1,9 @@
+bool confirm
+---
+bool reached
+uint64 sdk_code
+string reason
+---
+uint8 flight_state
+uint8 display_mode
+bool telemetry_fresh

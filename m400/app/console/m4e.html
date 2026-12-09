@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UAV 自然语言控制台</title>
+<style>
+:root { color-scheme:light; --bg:#f4f6f8; --panel:#fff; --text:#17212b; --muted:#667085;
+  --line:#d7dde5; --accent:#1463ff; --accent-dark:#0d47bd; --ok:#117a37; --danger:#d92d20; }
+* { box-sizing:border-box; }
+body { margin:0; color:var(--text); background:var(--bg);
+  font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; }
+header { min-height:58px; display:flex; align-items:center; justify-content:space-between;
+  gap:12px; padding:8px 22px; border-bottom:1px solid var(--line); background:var(--panel); }
+h1 { margin:0; font-size:18px; font-weight:650; }
+h2 { margin:0; font-size:16px; }
+a { color:var(--accent); }
+.status { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
+.dot { width:9px; height:9px; border-radius:50%; background:#a0a8b5; }
+.dot.ok { background:var(--ok); }
+.operator-strip { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:10px 22px;
+  border-bottom:1px solid var(--line); background:#fff; font-size:14px; }
+.operator-strip .status { flex:1; }
+main { display:grid; grid-template-columns:minmax(360px,460px) minmax(0,1fr);
+  gap:18px; padding:18px; min-height:calc(100vh - 116px); }
+section { min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+.toolbar { min-height:52px; padding:12px 16px; border-bottom:1px solid var(--line);
+  display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.left .toolbar { color:var(--accent); }
+.pane { padding:16px; display:flex; flex-direction:column; gap:14px; }
+.row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+label { font-size:13px; color:var(--muted); }
+textarea,select { width:100%; padding:8px 10px; margin-top:5px; background:#fff;
+  color:var(--text); border:1px solid var(--line); border-radius:6px; font:inherit; }
+textarea { min-height:100px; resize:vertical; }
+button,.upload { min-height:38px; cursor:pointer; color:white; background:var(--accent);
+  border:1px solid transparent; border-radius:6px; padding:7px 12px; font:inherit; font-weight:620; }
+button:hover { background:var(--accent-dark); }
+button:disabled { background:#aab6cc; cursor:default; }
+.secondary,.upload { color:var(--text); background:#eef2f7; border-color:var(--line); }
+button.secondary:hover:not(:disabled) { background:#e1e7ef; }
+button.danger:not(:disabled) { background:var(--danger); }
+button.danger:hover:not(:disabled) { background:#b42318; }
+button:focus-visible,.upload:focus-within,textarea:focus-visible,select:focus-visible,a:focus-visible {
+  outline:2px solid #5184f6; outline-offset:2px; }
+.upload { position:relative; }
+.upload:has(input:disabled) { opacity:.48; cursor:default; }
+.upload input { position:absolute; opacity:0; inset:0; width:100%; cursor:inherit; }
+.pane [hidden] { display:none; }
+.hint { color:var(--muted); font-size:13px; }
+#benchHint { margin:0; }
+#asrOutput { margin:0; }
+#asrOutput figcaption { margin-bottom:6px; }
+#asrCorrection,#asrNote { margin:6px 0 0; }
+#modelOutput { margin:0 0 12px; }
+#modelOutput figcaption { margin-bottom:4px; }
+.badge { min-height:25px; padding:3px 9px; border:1px solid var(--line); border-radius:999px;
+  color:var(--muted); font-size:12px; background:#fafbfc; }
+.content { padding:14px; }
+.result-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+.metric { border:1px solid var(--line); border-radius:6px; padding:10px; background:#fbfcfe; }
+.metric dt { font-size:12px; color:var(--muted); }
+.metric dd { margin:3px 0 0; font-size:14px; font-weight:650; }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border-radius:6px;
+  background:#111827; color:#e5e7eb; margin:0; font-size:13px; }
+#message { min-height:24px; color:var(--muted); }
+#message.error { color:#b42318; }
+@media (max-width:860px) { main { grid-template-columns:1fr; padding:10px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>无人机任务控制台</h1>
+  <div class="status"><span id="dot" class="dot"></span><span id="health">检查中</span></div>
+</header>
+<div class="operator-strip">
+  <strong>连接与准备</strong>
+  <span id="sdk" class="status">正在读取 ROS2 和 PSDK 状态…</span>
+  <span class="status">M400 电量 <strong id="battery">等待遥测</strong></span>
+  <button id="check" class="secondary" hidden>重新检查</button>
+  <button id="emergencyLand" class="danger">停止并降落</button>
+</div>
+<main>
+  <section class="left" aria-label="自然语言控制">
+    <div class="toolbar"><h2>自然语言控制</h2></div>
+    <div class="pane">
+      <label for="mode">本次用途
+        <select id="mode"><option value="flight">正常任务</option><option value="bench">无桨启停测试</option><option value="simulation">仿真模拟</option></select>
+      </label>
+      <p id="flightHint" class="hint">开始录音后说出指令，停顿后自动识别并执行。</p>
+      <p id="benchHint" class="hint" hidden>M400 无桨测试禁止启动电机。可说「降落」请求停机，或点击「强制关闭无桨电机」。</p>
+      <p id="simulationHint" class="hint" hidden>连接 Mac 的 DJI Assistant 2 并开启 M400 仿真后，可语音控制虚拟飞机。仿真状态失效时自动停止后续指令。</p>
+      <p id="simulationStatus" class="hint" hidden></p>
+      <button id="simulationStop" class="secondary" hidden>停止仿真执行</button>
+      <button id="flightStop" class="secondary" hidden>停止后续实机动作</button>
+      <span id="micStatus" class="hint">正在检查妙算的 DJI Mic 3…</span>
+      <div class="row">
+        <button id="record" disabled>开始录音</button>
+        <button id="stop" class="secondary" disabled>停止监听</button>
+        <label id="uploadControl" class="upload" hidden>上传录音<input id="upload" type="file" accept="audio/*" aria-label="上传录音"></label>
+      </div>
+      <figure id="asrOutput">
+        <figcaption class="hint">语音识别结果</figcaption>
+        <div aria-live="polite" aria-atomic="true">
+          <pre id="asrText">等待录音</pre>
+          <p id="asrCorrection" class="hint" hidden></p>
+          <p id="asrNote" class="hint" hidden></p>
+        </div>
+      </figure>
+      <label id="textControl" for="text" hidden><span id="textLabel">输入一条指令</span>
+        <textarea id="text" rows="3" placeholder="例如：请降落"></textarea>
+      </label>
+      <div id="simulationActions" class="row" hidden>
+        <button id="plan" class="secondary" disabled>执行仿真</button>
+      </div>
+    </div>
+  </section>
+  <section aria-label="任务执行结果">
+    <div class="toolbar"><h2>任务执行结果</h2><span id="phase" class="badge">等待录音</span></div>
+    <div class="content">
+      <dl class="result-grid">
+        <div class="metric"><dt>任务模式</dt><dd id="modeMetric">正常任务</dd></div>
+        <div class="metric"><dt>飞控状态</dt><dd id="flightMetric">未知</dd></div>
+        <div class="metric"><dt>动作</dt><dd id="actionMetric">等待指令</dd></div>
+      </dl>
+      <figure id="intentOutput" hidden>
+        <figcaption class="hint">Qwen3‑1.7B 意图识别</figcaption>
+        <p id="intentInput" class="hint"></p>
+        <pre id="intentJson"></pre>
+      </figure>
+      <figure id="modelOutput" hidden>
+        <figcaption class="hint">Qwen 任务计划</figcaption>
+        <p id="previewInput" class="hint"></p>
+        <pre id="modelJson"></pre>
+      </figure>
+      <pre id="json" aria-label="执行计划" hidden>等待生成。</pre>
+      <p id="message" role="status" aria-live="polite"></p>
+      <div id="benchQueue">
+      <div class="row">
+        <strong>动作执行队列</strong>
+        <button id="forceStop" class="danger">强制关闭无桨电机</button>
+      </div>
+      <p id="benchCurrent" class="hint">正在执行　无</p>
+      <p class="hint">待执行动作</p>
+      <ol id="benchPending"><li>无</li></ol>
+      <p id="benchTelemetry" class="hint" hidden></p>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const radioReplies = new Map();
+window.uavReply = (id, result) => {
+  const callback = radioReplies.get(id);
+  if (callback) { radioReplies.delete(id); callback(result); }
+};
+function radioPost(path, body) {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const id = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      radioReplies.delete(id);
+      reject(new Error("图传回执超时，请核对执行状态。"));
+    }, 455000);
+    radioReplies.set(id, result => {
+      clearTimeout(timeout);
+      if (result.status >= 200 && result.status < 300) resolve(result.body);
+      else reject(new Error(result.body?.error || "图传请求失败。"));
+    });
+    window.UavNative.request(id, path, body);
+  });
+}
+let stopRecording;
+let busy = false;
+let voiceProcessing = false;
+let forcingStop = false;
+let emergencyLanding = false;
+let stopRadioListening;
+let interrupted = false;
+let landingRequested = false;
+let plannedQueue = null;
+let statusRequest = 0;
+let statusLoading = false;
+let sdk = {ready: false, flight_state: "unknown"};
+const audioFramesPerSecond = 40;
+const maxRecordingSeconds = 30;
+const flightLabels = {ground:"在地面", motors_on_ground:"地面电机运行", air:"在空中", unknown:"未知"};
+const readinessLabels = {
+  bridge_unavailable: "本机 PSDK 执行端暂未连接",
+  ros2_unavailable: "起飞或降落的 ROS2 服务暂未就绪",
+  controller_read_only: "已接通 PSDK 遥测，执行处于只读状态",
+};
+const microphoneLabels = {
+  ready: "妙算录音输入 · DJI Mic 3",
+  usb_only: "已识别 DJI Mic 3，正在等待容器绑定。系统会自动重试。",
+  missing: "妙算未识别到 DJI Mic 3",
+};
+const benchProgress = {
+  idle:"等待无桨请求", queued:"无桨请求已入队", starting:"正在检查地面状态和申请控制权",
+  timing:"正在计时", running:"听到「降落」后停止电机", stopping:"正在请求停止电机",
+};
+const benchResults = {
+  stopped_confirmed:["已完成", "飞控已确认电机停止。"],
+  timeout_stopped:["超时停机", "妙算已发出超时停机请求，飞控确认电机停止。"],
+  cancelled:["已取消", "无桨启动在发出电机启动请求前取消。"],
+  motor_start_unconfirmed:["启动待核对", "未观察到电机启动，飞控已确认电机处于停止状态。"],
+  motor_stop_unconfirmed:["停机待核对", "飞控未确认电机停止，请核对现场状态。"],
+  unexpected_airborne:["离地告警", "飞控报告离地，请检查现场。"],
+  rejected:["已拒绝", "无桨检测的地面状态检查未通过。"],
+  authority_rejected:["已拒绝", "PSDK 未取得飞控控制权，请查看妙算日志。"],
+  rc_not_p_mode:["已拒绝", "PSDK 未取得控制权。请确认遥控器已连接，并检查是否拨在 N（普通）档。错误码 0x1C00000006。"],
+};
+
+function message(text, error = false) {
+  $("message").textContent = text;
+  $("message").className = error ? "error" : "";
+}
+
+function update() {
+  const recording = Boolean(stopRecording);
+  const bench = $("mode").value === "bench";
+  const flight = $("mode").value === "flight";
+  const simulation = $("mode").value === "simulation";
+  const landing = emergencyLanding || landingRequested || sdk.landing?.active;
+  const unavailable = busy || recording || voiceProcessing;
+  $("plan").disabled = unavailable || !$("text").value.trim() || !sdk.simulator?.ready || sdk.simulator?.executing;
+  $("record").disabled = unavailable || landing || sdk.mic_status !== "ready" ||
+    (flight && (!sdk.ready || sdk.flight_executing)) || (bench && !sdk.bench_voice_ready) || (simulation && !sdk.simulator?.ready);
+  $("micStatus").textContent = microphoneLabels[sdk.mic_status] || "等待妙算麦克风状态";
+  $("stop").disabled = !recording;
+  $("check").hidden = flight;
+  $("uploadControl").hidden = !simulation;
+  $("upload").disabled = unavailable;
+  $("textControl").hidden = flight;
+  $("textLabel").textContent = bench ? "语音识别结果" : "输入一条指令";
+  $("text").placeholder = bench ? "听到语音后显示原始转写" : "例如：请降落";
+  $("text").readOnly = bench;
+  $("text").disabled = unavailable;
+  $("mode").disabled = unavailable;
+  $("simulationActions").hidden = !simulation;
+  $("flightHint").hidden = !flight;
+  $("json").hidden = flight;
+  $("benchHint").hidden = !bench;
+  $("simulationHint").hidden = !simulation;
+  $("simulationStatus").hidden = !simulation;
+  $("simulationStop").hidden = !simulation;
+  $("emergencyLand").hidden = bench;
+  $("emergencyLand").disabled = emergencyLanding;
+  $("flightStop").hidden = !flight || !sdk.flight_executing;
+  $("benchQueue").hidden = false;
+  $("forceStop").hidden = !bench;
+  $("simulationStop").disabled = !sdk.simulator?.executing;
+  const virtual = sdk.simulator?.state;
+  $("simulationStatus").textContent = sdk.simulator?.ready
+    ? `M400 仿真已连接 · 虚拟高度 ${virtual.height_m.toFixed(2)} 米 · ${virtual.flying ? "在空中" : "在地面"}`
+    : sdk.simulator?.reason || "等待 Assistant 2 仿真状态";
+  const benchResult = Object.hasOwn(benchResults, sdk.bench_state) && benchResults[sdk.bench_state];
+  const queue = sdk.bench_queue;
+  $("forceStop").disabled = forcingStop || sdk.flight_state === "air";
+  $("benchCurrent").textContent = queue?.current ? "正在执行　" + queue.current.label : "正在执行　无";
+  $("benchPending").replaceChildren(...(queue?.pending.length ? queue.pending.map(item => item.label) : ["无"])
+    .map(label => {
+      const item = document.createElement("li");
+      item.textContent = label;
+      return item;
+    }));
+  $("benchTelemetry").hidden = !queue?.current && !queue?.last;
+  $("benchTelemetry").textContent = queue?.current ? benchProgress[sdk.bench_state] || "等待飞控状态"
+    : (benchResult && !queue?.last ? benchResult[1] : queue?.last) || "";
+  if (!bench) {
+    const progress = simulation ? sdk.simulator?.queue : sdk.flight_queue;
+    const tasks = progress?.active || progress?.steps?.length && !plannedQueue ? progress : plannedQueue;
+    const steps = tasks?.steps || [];
+    const index = tasks?.index || 0;
+    $("benchCurrent").textContent = "正在执行　" + (tasks?.active && steps[index] ? actionText(steps[index]) : "无");
+    $("benchPending").replaceChildren(...steps.map((step, i) => {
+      const item = document.createElement("li");
+      item.textContent = actionText(step) + (i < index ? " · 已完成" : tasks.active && i === index ? " · 执行中" : tasks.failed ? " · 已停止" : " · 待执行");
+      return item;
+    }));
+    if (!steps.length) { const item = document.createElement("li"); item.textContent = "无"; $("benchPending").append(item); }
+    $("benchTelemetry").hidden = true;
+  }
+  $("modeMetric").textContent = simulation ? "仿真模拟" : bench ? "无桨启停测试" : "正常任务";
+  $("flightMetric").textContent = flightLabels[sdk.flight_state] || flightLabels.unknown;
+  $("battery").textContent = Number.isInteger(sdk.battery_percent) ? sdk.battery_percent + "%" : "暂无读数";
+  $("dot").classList.toggle("ok", sdk.ready);
+  $("health").textContent = sdk.ready ? "控制链路已连接" : "等待接入";
+}
+
+async function readStatus() {
+  if (statusLoading) return;
+  statusLoading = true;
+  const request = ++statusRequest;
+  let connectionError;
+  try {
+    const response = await fetch("/api/m4e/status", {cache:"no-store"});
+    if (!response.ok) {
+      connectionError = (await response.json().catch(() => null))?.error;
+      throw new Error();
+    }
+    const state = await response.json();
+    if (request !== statusRequest) return;
+    sdk = state;
+    if (landingRequested && sdk.flight_state === "ground") {
+      landingRequested = false;
+      $("phase").textContent = "飞控已确认在地面";
+      message("当前任务已停止，飞控已确认飞机在地面。");
+    }
+    if (landingRequested && sdk.landing?.phase === "unconfirmed") {
+      landingRequested = false;
+      message(sdk.landing.reason || "飞控尚未确认落地，请检查飞机状态。", true);
+    }
+    const label = flightLabels[sdk.flight_state] || flightLabels.unknown;
+    $("sdk").textContent = sdk.ready ? "ROS2 和 PSDK 已连接 · 飞控" + label
+      : readinessLabels[sdk.reason] || "本机 PSDK 尚未就绪 · 飞控" + label;
+  } catch (_) {
+    if (request !== statusRequest) return;
+    sdk = {ready:false, flight_state:"unknown"};
+    $("sdk").textContent = typeof connectionError === "string" && connectionError || "暂时无法读取控制链路状态";
+  } finally {
+    statusLoading = false;
+  }
+  update();
+}
+
+async function post(path, body, contentType = "application/json") {
+  if (window.UavNative && body instanceof Blob) {
+    if (!body.size || body.size > 8 * 1024 * 1024) throw new Error("请选择不超过 8 MiB 的录音。");
+    const bytes = new Uint8Array(await body.arrayBuffer());
+    const upload = await radioPost("/api/m400/record/upload", JSON.stringify({op:"begin", size:bytes.length}));
+    for (let offset = 0; offset < bytes.length; offset += 4096) {
+      if (interrupted) throw new Error("录音上传已停止。");
+      const chunk = bytes.subarray(offset, offset + 4096);
+      const result = await radioPost("/api/m400/record/upload", JSON.stringify({op:"chunk", upload_id:upload.upload_id, offset, data:btoa(String.fromCharCode(...chunk))}));
+      if (result.offset !== offset + chunk.length) throw new Error("录音上传回执不一致。");
+      message(`正在上传录音 ${Math.round(result.offset / bytes.length * 100)}%…`);
+    }
+    if (interrupted) throw new Error("录音上传已停止。");
+    message("妙算正在转写录音…");
+    return radioPost("/api/m400/record/upload", JSON.stringify({op:"finish", upload_id:upload.upload_id}));
+  }
+  if (window.UavNative && contentType === "application/json") return radioPost(path, body);
+  const response = await fetch(path, {method:"POST", body, headers:{"Content-Type":contentType}});
+  const result = await response.json();
+  if (!response.ok) {
+    throw Object.assign(new Error(result.error || "处理失败。"), {
+      code:result.code, status:response.status, modelPlan:result.model_plan
+    });
+  }
+  return result;
+}
+
+function showTranscript(result, note = "") {
+  const raw = (result.raw_text || result.text || "").trim();
+  const corrected = result.corrected_text?.trim();
+  $("asrOutput").hidden = false;
+  $("asrText").textContent = raw || corrected || "未识别到文字";
+  $("asrCorrection").hidden = !raw || !corrected || corrected === raw;
+  $("asrCorrection").textContent = corrected ? "修正后　" + corrected : "";
+  $("asrNote").hidden = !note;
+  $("asrNote").textContent = note;
+}
+
+function resetTranscript(text = "等待录音") {
+  $("asrOutput").hidden = $("mode").value !== "flight";
+  $("asrText").textContent = text;
+  $("asrCorrection").hidden = true;
+  $("asrNote").hidden = true;
+}
+
+async function classifyIntent(request) {
+  $("intentOutput").hidden = false;
+  $("intentInput").textContent = "模型输入　" + (request.transcript ?? request.text);
+  $("intentJson").textContent = "正在识别…";
+  try {
+    const result = await post("/api/m4e/plan", JSON.stringify(request));
+    $("intentJson").textContent = JSON.stringify(result.model_plan, null, 2);
+    return result;
+  } catch (error) {
+    $("intentJson").textContent = error.modelPlan ? JSON.stringify(error.modelPlan, null, 2) : error.message;
+    throw error;
+  }
+}
+
+function clearPlan(keepPhase = false) {
+  plannedQueue = null;
+  $("json").textContent = "等待生成。";
+  $("modelOutput").hidden = true;
+  $("intentOutput").hidden = true;
+  if (!keepPhase) $("phase").textContent = $("mode").value === "simulation" ? "等待仿真指令" : "等待录音";
+  $("actionMetric").textContent = "等待指令";
+}
+
+function actionText(step) {
+  const p = step.params || {};
+  const dirs = {forward:"前",backward:"后",left:"左",right:"右",up:"上",down:"下"};
+  if (step.action === "relative_move") return `向${dirs[p.direction] || "指定方向"}飞行${p.distance_m == null ? "（距离待补充）" : p.distance_m + " 米"}`;
+  if (step.action === "rotate") return `向${dirs[p.direction] || "指定方向"}转${p.angle_deg == null ? "（角度待补充）" : p.angle_deg + " 度"}`;
+  if (step.action === "takeoff") return "起飞" + (p.target_height_m == null ? "" : "至 " + p.target_height_m + " 米");
+  if (step.action === "hover" || step.action === "wait") return (step.action === "hover" ? "悬停 " : "等待 ") + (p.duration_s == null ? "（时长待补充）" : p.duration_s + " 秒");
+  return {land:"降落",return_home:"返航"}[step.action] || step.action || "条件动作";
+}
+
+function showPlan(plan) {
+  $("modelOutput").hidden = true;
+  $("json").textContent = JSON.stringify(plan.plan, null, 2);
+  $("actionMetric").textContent = plan.label;
+}
+
+async function showVoicePreview(text, current = () => true, mode = $("mode").value) {
+  const endpoint = {
+    flight: "/api/m400/flight/plan",
+    simulation: "/api/m400/simulator/plan",
+  }[mode] || "/api/plan";
+  const preview = await post(endpoint, JSON.stringify({text, mode}));
+  if (!current()) return;
+  $("modelOutput").hidden = false;
+  $("previewInput").textContent = "模型输入　" + preview.input_text;
+  $("modelJson").textContent = preview.plan ? JSON.stringify(preview.plan, null, 2) : preview.raw || "";
+  $("json").textContent = preview.command;
+  const steps = preview.plan?.steps || [];
+  plannedQueue = {steps, index:0, active:false};
+  update();
+  $("actionMetric").textContent = steps.length === 1 ? actionText(steps[0]) : steps.length ? `${steps.length} 个动作` : "等待有效指令";
+  $("phase").textContent = preview.plan ? "预演完成" : "预演未通过";
+  message(preview.analysis || "");
+  return preview;
+}
+
+async function executeSimulation() {
+  clearPlan();
+  message("正在生成仿真任务…");
+  const text = $("text").value.trim();
+  const preview = await showVoicePreview(text, () => !interrupted, "simulation");
+  if (preview?.simulation_plan) await submitPlan(preview.simulation_plan);
+}
+
+async function run(operation) {
+  busy = true;
+  update();
+  try { await operation(); }
+  catch (error) { message(error.message, true); }
+  finally { busy = false; update(); }
+}
+
+function useAudio(audio) {
+  return run(async () => {
+    interrupted = false;
+    clearPlan();
+    message("正在转写录音…");
+    const result = await post("/api/transcribe", audio, audio.type || "application/octet-stream");
+    if (interrupted) return;
+    showTranscript(result);
+    $("text").value = (result.raw_text ?? result.text ?? "").trim();
+    await executeSimulation();
+  });
+}
+
+$("text").oninput = () => { $("asrOutput").hidden = true; clearPlan(); message(""); update(); };
+$("mode").onchange = () => {
+  resetTranscript();
+  clearPlan();
+  message("");
+  update();
+};
+$("check").onclick = readStatus;
+$("emergencyLand").onclick = async () => {
+  if (emergencyLanding) return;
+  emergencyLanding = true;
+  interrupted = true;
+  const mode = $("mode").value;
+  if (stopRadioListening) stopRadioListening();
+  else if (stopRecording) stopRecording(true);
+  update();
+  try {
+    await post("/api/m400/emergency-land", JSON.stringify({mode}));
+    landingRequested = true;
+    $("phase").textContent = "停止并降落已提交";
+    message("当前动作及后续任务已取消，降落请求已优先提交。等待飞控确认落地。");
+    await readStatus();
+  } catch (error) {
+    message(error.message, true);
+  } finally {
+    emergencyLanding = false;
+    update();
+  }
+};
+async function submitPlan({plan_id, simulation, flight}) {
+  if (interrupted) return;
+  plannedQueue = null;
+  $("phase").textContent = "正在提交";
+  message("正在等待 ROS2 服务回执…");
+  try {
+    if (flight) {
+      $("phase").textContent = "实机执行中";
+      message("M400 正在执行任务，等待飞控动作结果…");
+      const result = await post("/api/m400/flight/execute", JSON.stringify({plan_id, confirmed:true, mode:"flight"}));
+      if (interrupted) return;
+      $("phase").textContent = "实机任务完成";
+      message(`实机已完成 ${result.completed.length} 个动作。`);
+      await readStatus();
+      return;
+    }
+    if (simulation) {
+      $("phase").textContent = "仿真执行中";
+      message("正在等待仿真执行端返回动作结果…");
+      const result = await post("/api/m400/simulator/execute", JSON.stringify({plan_id, confirmed:true, mode:"simulation"}));
+      if (interrupted) return;
+      $("phase").textContent = "仿真动作完成";
+      $("actionMetric").textContent = "仿真执行";
+      message(`仿真动作已完成，虚拟高度 ${result.state.height_m.toFixed(2)} 米。`);
+      await readStatus();
+      return;
+    }
+    const result = await post("/api/m4e/execute", JSON.stringify({plan_id, confirmed:true}));
+    if (interrupted) return;
+    $("phase").textContent = "已入队";
+    const action = {
+      takeoff:"起飞", land:"降落", bench_motor_pulse:"无桨检测",
+      bench_motor_start:"电机启动请求", bench_motor_stop:"电机停止请求",
+    };
+    message(action[result.action] + "已入队，动作结果以飞控状态为准。");
+  } catch (error) {
+    if (interrupted) return;
+    $("phase").textContent = simulation ? "仿真执行失败" : "任务未完成";
+    throw error;
+  }
+  await readStatus();
+}
+$("plan").onclick = () => {
+  if ($("mode").value !== "simulation") return;
+  interrupted = false;
+  return run(executeSimulation);
+};
+$("simulationStop").onclick = async () => {
+  try {
+    await post("/api/m400/simulator/stop", "{}");
+    message("已请求停止仿真执行。");
+  } catch (error) { message(error.message, true); }
+};
+$("flightStop").onclick = async () => {
+  try {
+    await post("/api/m400/flight/stop", "{}");
+    message("已请求取消当前移动并停止后续实机动作。请以飞控状态为准。");
+  } catch (error) { message(error.message, true); }
+};
+$("forceStop").onclick = async () => {
+  if (forcingStop) return;
+  if ($("mode").value === "bench") stopRecording?.(true);
+  forcingStop = true;
+  update();
+  try {
+    await post("/api/m4e/bench/stop", "{}");
+    $("phase").textContent = "停机请求已提交";
+    message("已清空待执行动作，等待飞控确认停止。");
+    await readStatus();
+  } catch (error) {
+    message(error.message, true);
+  } finally {
+    forcingStop = false;
+    update();
+  }
+};
+$("upload").onchange = () => {
+  const [file] = $("upload").files;
+  if (file && $("mode").value === "simulation") useAudio(file);
+  $("upload").value = "";
+};
+async function openMicrophone(capture) {
+  const response = await fetch("/api/m4e/microphone", {method:"POST", signal:capture.signal});
+  if (!response.ok) {
+    const result = await response.json();
+    throw new Error(result.error || "妙算无法开启 DJI Mic 3。");
+  }
+  const rate = Number(response.headers.get("X-Audio-Sample-Rate"));
+  const format = response.headers.get("X-Audio-Format") || "s16le";
+  if (!response.body || ![16000, 48000].includes(rate) || !["s16le", "f32le"].includes(format)) {
+    capture.abort();
+    throw new Error("妙算返回了不支持的音频格式。");
+  }
+  return {reader:response.body.getReader(), rate, format};
+}
+
+async function readMicrophone({reader, rate, format}, onFrame) {
+  const microphoneFrame = rate / audioFramesPerSecond;
+  const float = format === "f32le";
+  const bytes = new Uint8Array(microphoneFrame * (float ? 4 : 2));
+  const pcm = new DataView(bytes.buffer);
+  let filled = 0;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) return;
+      for (let offset = 0; offset < value.length;) {
+        const count = Math.min(bytes.length - filled, value.length - offset);
+        bytes.set(value.subarray(offset, offset + count), filled);
+        filled += count;
+        offset += count;
+        if (filled === bytes.length) {
+          const frame = new Float32Array(microphoneFrame);
+          for (let i = 0; i < frame.length; ++i) {
+            frame[i] = float ? pcm.getFloat32(i * 4, true) : pcm.getInt16(i * 2, true) / 32768;
+          }
+          onFrame(frame);
+          filled = 0;
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function speechWave(frames, rate) {
+  const length = 4 * frames.reduce((total, frame) => total + frame.length, 0);
+  const wave = new DataView(new ArrayBuffer(44 + length));
+  for (const [offset, id] of [[0,"RIFF"], [8,"WAVE"], [12,"fmt "], [36,"data"]]) {
+    for (let i = 0; i < 4; i += 1) wave.setUint8(offset + i, id.charCodeAt(i));
+  }
+  wave.setUint32(4, 36 + length, true);
+  wave.setUint32(16, 16, true);
+  wave.setUint16(20, 3, true);
+  wave.setUint16(22, 1, true);
+  wave.setUint32(24, rate, true);
+  wave.setUint32(28, 4 * rate, true);
+  wave.setUint16(32, 4, true);
+  wave.setUint16(34, 32, true);
+  wave.setUint32(40, length, true);
+  let offset = 44;
+  for (const frame of frames) {
+    for (const value of frame) {
+      wave.setFloat32(offset, Math.max(-1, Math.min(value, 1)), true);
+      offset += 4;
+    }
+  }
+  return new Blob([wave.buffer], {type:"audio/wav"});
+}
+
+function speechSegments(onSpeech) {
+  const preRoll = [];
+  const shortPause = 24;
+  const longPause = 48;
+  const actionLimit = 180;
+  const recordingLimit = maxRecordingSeconds * audioFramesPerSecond;
+  let frames = null;
+  let loudFrames = 0;
+  let quietFrames = 0;
+  let continuation = false;
+
+  function flush(previewOnly = false) {
+    if (frames && frames.length > quietFrames) {
+      const end = frames.length - Math.max(0, quietFrames - 6);
+      const withinActionLimit = frames.length - quietFrames + shortPause <= actionLimit;
+      onSpeech(frames.slice(0, end), previewOnly || continuation || !withinActionLimit);
+    }
+    frames = null;
+    loudFrames = quietFrames = 0;
+  }
+
+  function push(frame) {
+    const power = frame.reduce((total, sample) => total + sample * sample, 0) / frame.length;
+    const loud = power >= 0.0001;
+    if (!frames) {
+      preRoll.push(frame);
+      if (preRoll.length > 32) preRoll.shift();
+      loudFrames = loud ? loudFrames + 1 : 0;
+      if (loudFrames >= 3) frames = preRoll.splice(0);
+      return;
+    }
+    quietFrames = loud ? 0 : quietFrames + 1;
+    frames.push(frame);
+    const pause = continuation || frames.length - quietFrames >= 120 ? longPause : shortPause;
+    if (quietFrames >= pause) {
+      flush();
+      continuation = false;
+    } else if (frames.length >= recordingLimit) {
+      flush(true);
+      frames = [];
+      continuation = true;
+    }
+  }
+
+  return {push, finish: () => flush(true)};
+}
+
+function stopSegments(onSpeech) {
+  // Motor noise can outlast a complete command. Use overlapping windows
+  // while the ground motors are active so silence is not required.
+  const frames = [];
+  let sinceLast = 0;
+  return frame => {
+    frames.push(frame);
+    if (frames.length > 80) frames.shift();
+    sinceLast += 1;
+    if (frames.length < 40 || sinceLast < 20) return;
+    sinceLast = 0;
+    onSpeech(frames.slice());
+  };
+}
+
+async function listenForBench() {
+  if (!sdk.bench_voice_ready) return;
+  const capture = new AbortController();
+  const audioQueue = [];
+  let closed = false, draining = false, processing = false, previewPending = null;
+  let sawActiveMotors = false;
+  let nextRevision = 0, displayedRevision = 0, lastSpeech = -Infinity;
+  const motorsActive = () => Boolean(sdk.bench_queue?.current) || sdk.flight_state === "motors_on_ground";
+  const stop = (error = "") => {
+    if (closed) return;
+    closed = true;
+    audioQueue.length = 0;
+    capture.abort();
+    stopRecording = null;
+    $("phase").textContent = "监听已停止";
+    message(error || "监听已停止。", Boolean(error));
+    update();
+  };
+
+  function finishDrain() {
+    if (!draining || processing || audioQueue.length || previewPending) return;
+    closed = true;
+    busy = false;
+    update();
+  }
+
+  function showSpeech(result, transcript, revision) {
+    displayedRevision = revision;
+    clearPlan(true);
+    showTranscript(result);
+    $("text").value = transcript;
+  }
+
+  function previewSpeech(transcript, revision) {
+    const current = () => !closed && displayedRevision === revision;
+    if (!current()) return;
+    const preview = showVoicePreview(transcript, current).catch(error => {
+      if (current()) message(error.message, true);
+    }).finally(() => {
+      if (previewPending === preview) previewPending = null;
+      finishDrain();
+    });
+    previewPending = preview;
+  }
+
+  async function recognize() {
+    if (closed || processing || !audioQueue.length) return;
+    const {frames, rate, capturedAt, revision, stopOnly, previewOnly} = audioQueue.shift();
+    processing = true;
+    try {
+      if (stopOnly && (draining || performance.now() - capturedAt > 5500)) return;
+      const result = await post("/api/transcribe", speechWave(frames, rate), "audio/wav");
+      if (closed) return;
+      if (draining && stopOnly) return;
+      const transcript = (result.raw_text ?? result.text ?? "").trim();
+      if (!transcript || /^[嗯呃哦啊额唔\s，。！？、,.!?]+$/u.test(transcript)) return;
+      if (!stopOnly) showSpeech(result, transcript, revision);
+      if (!motorsActive() || previewOnly || draining || performance.now() - capturedAt > 5500) {
+        if (!stopOnly) previewSpeech(transcript, revision);
+        return;
+      }
+      let proposal;
+      try {
+        proposal = await post("/api/m4e/plan", JSON.stringify({mode:"bench_stop", transcript}));
+      } catch (error) {
+        if (error.status !== 400 && error.code !== "bench_start_disabled") throw error;
+        if (!stopOnly) previewSpeech(transcript, revision);
+        return;
+      }
+      if (closed || draining) return;
+      if (proposal.model_plan?.action !== "land" || proposal.plan?.action !== "bench_motor_stop" || !proposal.plan_id) {
+        throw new Error("M400 无桨测试只接受停机计划。");
+      }
+      if (performance.now() - capturedAt > 5500) {
+        throw new Error("语音指令已过时，请重新说一次。");
+      }
+      if (!motorsActive()) return;
+      if (stopOnly) showSpeech(result, transcript, revision);
+      $("intentOutput").hidden = false;
+      $("intentInput").textContent = "模型输入　" + transcript;
+      $("intentJson").textContent = JSON.stringify(proposal.model_plan, null, 2);
+      showPlan(proposal);
+      await submitPlan(proposal);
+    } catch (error) {
+      if (!closed && !(stopOnly && error.status === 400)) message(error.message, true);
+    } finally {
+      processing = false;
+      if (!closed && audioQueue.length) recognize();
+      finishDrain();
+    }
+  }
+
+  try {
+    const input = await openMicrophone(capture);
+    const schedule = (frames, stopOnly, previewOnly = false) => {
+      const capturedAt = performance.now();
+      if (stopOnly && (processing || audioQueue.length || capturedAt - lastSpeech < 1000)) return;
+      if (!stopOnly) lastSpeech = capturedAt;
+      if (audioQueue.length >= 8) {
+        message("待识别音频过多，请稍后再说。", true);
+        return;
+      }
+      audioQueue.push({frames, rate:input.rate, capturedAt, revision:++nextRevision, stopOnly, previewOnly});
+      recognize();
+    };
+    const segment = speechSegments((frames, previewOnly) => schedule(frames, false, previewOnly));
+    let fallback = stopSegments(frames => schedule(frames, true));
+    const consume = frame => {
+      if (closed || draining) return;
+      segment.push(frame);
+      const active = motorsActive();
+      if (active && !sawActiveMotors) fallback = stopSegments(frames => schedule(frames, true));
+      if (active) fallback(frame);
+      sawActiveMotors = active;
+    };
+    clearPlan();
+    $("asrOutput").hidden = true;
+    $("text").value = "";
+    stopRecording = (discard = false) => {
+      if (discard) {
+        stop();
+        return;
+      }
+      draining = true;
+      busy = true;
+      stopRecording = null;
+      capture.abort();
+      $("phase").textContent = "监听已停止";
+      segment.finish();
+      message(processing || audioQueue.length || previewPending ? "正在处理剩余录音…" : "监听已停止。");
+      finishDrain();
+      update();
+    };
+    $("phase").textContent = "正在监听";
+    message("可以继续说下一条指令。");
+    readMicrophone(input, consume)
+      .then(() => { if (!draining) stop("妙算的 DJI Mic 3 音频已断开。"); })
+      .catch(() => { if (!draining) stop("读取妙算麦克风音频失败。"); });
+  } catch (error) {
+    capture.abort();
+    throw error;
+  }
+}
+
+async function listenForSimulation() {
+  if (!sdk.simulator?.ready) throw new Error("请先开启 Assistant 2 的 M400 仿真。");
+  const capture = new AbortController();
+  let closed = false, processing = false;
+  const stop = (reason = "仿真监听已停止。") => {
+    if (closed) return;
+    closed = true;
+    capture.abort();
+    stopRecording = null;
+    message(reason);
+    update();
+  };
+  const input = await openMicrophone(capture);
+  const segment = speechSegments(async (frames, incomplete) => {
+    if (closed || incomplete) return;
+    if (processing) {
+      message("当前仿真指令正在处理，请完成后再说下一条。");
+      return;
+    }
+    processing = true;
+    try {
+      const result = await post("/api/transcribe", speechWave(frames, input.rate), "audio/wav");
+      if (closed) return;
+      const transcript = (result.raw_text ?? result.text ?? "").trim();
+      if (!transcript || /^[嗯呃哦啊额唔\s，。！？、,.!?]+$/u.test(transcript)) return;
+      clearPlan(true);
+      showTranscript(result);
+      $("text").value = transcript;
+      const preview = await showVoicePreview(transcript, () => !closed);
+      if (closed) return;
+      if (!preview?.simulation_plan) throw new Error("未生成可执行的仿真计划。");
+      await submitPlan(preview.simulation_plan);
+      if (!closed) message("仿真动作已完成，可以继续说下一条指令。");
+    } catch (error) {
+      if (!closed) message(error.message, true);
+    } finally {
+      processing = false;
+    }
+  });
+  stopRecording = () => stop();
+  clearPlan();
+  $("phase").textContent = "正在监听仿真指令";
+  message("可以说「起飞两米」「后退一米」「悬停五秒」或「降落」。");
+  readMicrophone(input, frame => {
+    if (closed) return;
+    if (!sdk.simulator?.ready) {
+      stop("Assistant 2 仿真状态已失效，监听停止。");
+      return;
+    }
+    segment.push(frame);
+  }).then(() => stop("妙算麦克风已断开。"))
+    .catch(() => stop("读取妙算麦克风失败。"));
+}
+
+async function listenOnManifold() {
+  const mode = $("mode").value;
+  const recording = await post("/api/m400/record/start", "{}");
+  const stopCapture = () => post("/api/m400/record/stop", JSON.stringify(recording));
+  if (interrupted) {
+    await stopCapture().catch(() => {});
+    return;
+  }
+  let closed = false, polling = false, after = 0;
+  const stop = () => {
+    closed = true;
+    clearInterval(timer);
+    stopRecording = null;
+    stopRadioListening = null;
+    update();
+  };
+  const poll = async () => {
+    if (closed || polling) return;
+    polling = true;
+    try {
+      const result = await post("/api/m400/record/poll", JSON.stringify({...recording, after}));
+      if (closed) return;
+      if (!result.listening) {
+        stop();
+        if (!voiceProcessing) $("phase").textContent = "监听已结束";
+        message("妙算麦克风监听已结束。", true);
+        return;
+      }
+      for (const event of result.events) {
+        after = event.sequence;
+        if (event.error) { message(event.error, true); continue; }
+        const transcript = event.transcript;
+        if (!transcript) continue;
+        const text = transcript.corrected_text?.trim() || (transcript.raw_text || transcript.text || "").trim();
+        if (!text || /^[嗯呃哦啊额唔\s，。！？、,.!?]+$/u.test(text)) {
+          showTranscript(transcript, "未听到可提交的指令。");
+          continue;
+        }
+        if (voiceProcessing) {
+          showTranscript(transcript, "上一条任务正在处理，本句未提交。");
+          continue;
+        }
+        showTranscript(transcript);
+        voiceProcessing = true;
+        (async () => {
+          try {
+            clearPlan(true);
+            $("text").value = text;
+            if (mode === "bench") {
+              const proposal = await classifyIntent({mode:"bench_stop", transcript:text});
+              if (closed) return;
+              if (proposal.plan?.action !== "bench_motor_stop") throw new Error("M400 无桨测试禁止启动电机。");
+              await post("/api/m400/bench/execute", JSON.stringify({plan_id:proposal.plan_id, confirmed:true}));
+              message("停机请求已提交，正在继续监听。");
+              return;
+            }
+            $("phase").textContent = "正在理解语音";
+            message("正在解析指令和动作参数…");
+            const preview = await showVoicePreview(text, () => !closed, mode);
+            if (closed) return;
+            const plan = mode === "flight" ? preview.flight_plan : preview.simulation_plan;
+            if (!plan?.plan_id) {
+              $("phase").textContent = "指令未提交";
+              throw new Error(preview.analysis || "请说出完整的动作和所需参数。");
+            }
+            await submitPlan(plan);
+            if (!closed) message("动作已完成，正在监听下一条指令。");
+          } catch (error) {
+            if (!closed) {
+              if ($("phase").textContent === "正在理解语音") $("phase").textContent = "指令未提交";
+              message(error.message, true);
+            }
+          } finally { voiceProcessing = false; update(); }
+        })();
+      }
+    } catch (error) { if (!closed) message(error.message, true); }
+    finally { polling = false; }
+  };
+  const timer = setInterval(poll, 800);
+  stopRadioListening = stop;
+  stopRecording = () => {
+    stop();
+    if (!sdk.flight_executing) $("phase").textContent = "监听已停止";
+    message("监听已停止。");
+    return run(stopCapture);
+  };
+  resetTranscript("等待说话");
+  $("phase").textContent = "正在监听";
+  message("妙算正在持续监听 DJI Mic 3，说完一句后执行对应任务。");
+  update();
+}
+
+$("record").onclick = () => {
+  interrupted = false;
+  return run(listenOnManifold);
+};
+$("stop").onclick = () => stopRecording?.();
+if (location.hash === "#bench") {
+  $("mode").value = "bench";
+  $("mode").onchange();
+}
+if (location.hash === "#simulation") {
+  $("mode").value = "simulation";
+  $("mode").onchange();
+}
+readStatus();
+setInterval(readStatus, 750);
+</script>
+</body>
+</html>

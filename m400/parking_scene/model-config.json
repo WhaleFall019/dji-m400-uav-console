@@ -1,0 +1,12 @@
+{
+  "ssh_host": "192.168.77.2",
+  "ssh_user": "dji",
+  "host_key_alias": "192.168.77.2",
+  "control_path": "~/.ssh/manifold-parking.sock",
+  "local_port": 18715,
+  "remote_port": 18714,
+  "url": "http://127.0.0.1:18715",
+  "model": "qwen3-1.7b-v9",
+  "label": "妙算 3 · 内部 Qwen3-1.7B · Orin GPU",
+  "thinking": false
+}

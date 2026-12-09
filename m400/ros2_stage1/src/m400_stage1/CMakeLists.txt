@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.16)
+project(m400_stage1 LANGUAGES CXX C)
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_action REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
+find_package(m400_control_interfaces REQUIRED)
+find_package(Threads REQUIRED)
+set(PSDK_ROOT "" CACHE PATH "Checkout of DJI Payload-SDK tag 3.17.0")
+add_executable(flight_bridge src/flight_bridge.cpp src/backend.cpp)
+target_compile_features(flight_bridge PRIVATE cxx_std_17)
+target_compile_options(flight_bridge PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic>)
+ament_target_dependencies(flight_bridge rclcpp rclcpp_action geometry_msgs std_srvs m400_control_interfaces)
+if(PSDK_ROOT)
+  set(PSDK_LINUX "${PSDK_ROOT}/samples/sample_c/platform/linux")
+  set(PSDK_LIBRARY "${PSDK_ROOT}/psdk_lib/lib/aarch64-linux-gnu-gcc/libpayloadsdk.a")
+  if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$" OR NOT EXISTS "${PSDK_LIBRARY}")
+    message(FATAL_ERROR "PSDK backend requires the official AArch64 PSDK 3.17.0 library")
+  endif()
+  target_sources(flight_bridge PRIVATE src/psdk_backend.cpp
+    "${PSDK_LINUX}/common/osal/osal.c"
+    "${PSDK_LINUX}/common/osal/osal_fs.c"
+    "${PSDK_LINUX}/common/osal/osal_socket.c"
+    "${PSDK_LINUX}/manifold3/hal/hal_usb_bulk.c")
+  target_include_directories(flight_bridge SYSTEM PRIVATE
+    "${PSDK_ROOT}/psdk_lib/include" "${PSDK_LINUX}/common" "${PSDK_LINUX}/manifold3")
+  target_compile_definitions(flight_bridge PRIVATE M400_HAS_PSDK=1 SYSTEM_ARCH_LINUX _GNU_SOURCE)
+  target_link_libraries(flight_bridge "${PSDK_LIBRARY}" Threads::Threads m dl)
+endif()
+install(TARGETS flight_bridge DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+ament_package()

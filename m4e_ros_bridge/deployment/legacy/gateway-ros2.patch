@@ -1,0 +1,105 @@
+--- a/gateway.py
++++ b/gateway.py
+@@ -4,9 +4,14 @@
+ from urllib.error import URLError
+ from urllib.request import Request, urlopen
+ import json
++import re
+ from time import perf_counter
+ 
+ from compact_plan import render_plan, request_plan
++from device_microphone import DeviceMicrophone
++from json_to_ros2 import Ros2PlanClient
++from m4e_control import ControlError, PlanControl
++from psdk_client import LocalController
+ from speech import SpeechRecognizer
+ from voice_correction import correct_transcript
+ 
+@@ -16,6 +21,7 @@
+ MAX_AUDIO = 8 * 1024 * 1024
+ MAX_JSON = 8192
+ WEB_PAGE = (Path(__file__).resolve().parent / "voice" / "index.html").read_bytes()
++CONTROL_PAGE = (Path(__file__).resolve().parent / "voice" / "m4e.html").read_bytes()
+ 
+ 
+ def model_content(payload, timeout):
+@@ -69,6 +75,12 @@
+     def do_GET(self):
+         if self.path == "/":
+             self.respond(200, WEB_PAGE, "text/html; charset=utf-8")
++        elif self.path in {"/m4e", "/m4e/"}:
++            self.respond(200, CONTROL_PAGE, "text/html; charset=utf-8")
++        elif self.path == "/api/m4e/status":
++            status = self.server.m4e_control.status()
++            status["mic_status"] = self.server.microphone.status()
++            self.respond(200, status)
+         elif self.path == "/health":
+             try:
+                 with urlopen(MODEL_URL + "/health", timeout=2) as response:
+@@ -80,6 +92,9 @@
+             self.respond(404, {"error": "Unknown endpoint."})
+ 
+     def do_POST(self):
++        if self.path in {"/api/m4e/plan", "/api/m4e/execute", "/api/m4e/microphone"}:
++            self.handle_m4e_control()
++            return
+         if self.path not in {"/transcribe", "/voice-chat", "/chat", "/api/transcribe", "/api/plan"}:
+             self.respond(404, {"error": "Unknown endpoint."})
+             return
+@@ -112,9 +127,45 @@
+         except (URLError, TimeoutError, OSError) as error:
+             self.respond(503, {"error": str(error)})
+ 
++    def handle_m4e_control(self):
++        host = self.headers.get("Host", "")
++        origin = self.headers.get("Origin", "")
++        if not re.fullmatch(r"(?:127\.0\.0\.1|localhost)(?::[1-9][0-9]{0,4})?", host) or origin != f"http://{host}":
++            self.respond(403, {"error": "请从妙算控制页发起请求。"})
++            return
++        if self.path == "/api/m4e/microphone":
++            self.server.microphone.stream(self)
++            return
++        try:
++            length = int(self.headers.get("Content-Length", "0"))
++            if self.headers.get_content_type() != "application/json" or not 0 < length <= MAX_JSON:
++                raise ValueError
++            request = json.loads(self.rfile.read(length))
++            if not isinstance(request, dict):
++                raise ValueError
++            if self.path == "/api/m4e/plan":
++                mode = request.get("mode", "flight")
++                text = request.get("transcript" if mode in ("bench", "bench_voice", "bench_stop") else "text")
++                result = self.server.m4e_control.plan(text, mode)
++            else:
++                result = self.server.m4e_control.execute(request)
++            self.respond(200, result)
++        except ControlError as error:
++            body = {"error": str(error)}
++            if error.code:
++                body["code"] = error.code
++            self.respond(error.status, body)
++        except ValueError:
++            self.respond(400, {"error": "请求必须是 JSON 对象。"})
++        except (URLError, TimeoutError, OSError, KeyError, IndexError):
++            self.respond(502, {"error": "本机模型暂时无法生成计划。"})
+ 
++
+ if __name__ == "__main__":
+     server = ThreadingHTTPServer(("127.0.0.1", 18092), Handler)
++    server.microphone = DeviceMicrophone()
++    telemetry = LocalController("/app/control-ipc/psdk.sock")
++    server.m4e_control = PlanControl(model_content, Ros2PlanClient(telemetry, python="/app/ros2-python"), MODEL_NAME)
+     server.recognizer = SpeechRecognizer(Path("/app/asr-models"))
+     server.asr_lock = Lock()
+     print("Paraformer INT8 ready on 127.0.0.1:18092", flush=True)
+--- a/voice/index.html
++++ b/voice/index.html
+@@ -39,7 +39,7 @@
+ <main>
+   <header>
+     <h1>妙算 3 语音巡检验证</h1>
+-    <p>语音转写与指令预演在妙算 3 上运行。</p>
++    <p>语音转写与指令预演在妙算 3 上运行。<a href="/m4e">起飞与降落</a></p>
+   </header>
+   <section aria-label="语音输入">
+     <div class="controls">

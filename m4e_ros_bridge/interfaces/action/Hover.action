@@ -1,0 +1,7 @@
+# How long to request zero velocity in DJI stable mode.
+float64 duration_seconds
+---
+bool success
+string reason
+---
+string phase

@@ -1,0 +1,17 @@
+std_msgs/Header header
+uint8 GROUND=0
+uint8 MOTORS_ON_GROUND=1
+uint8 IN_AIR=2
+uint8 UNKNOWN=255
+string backend
+bool aircraft_connected
+uint16 aircraft_type
+string aircraft_firmware
+bool telemetry_fresh
+uint8 flight_state
+uint8 display_mode
+uint8 gps_control_level
+string command
+bool authority_held
+uint64 sdk_code
+string reason
