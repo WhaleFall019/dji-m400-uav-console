@@ -67,6 +67,7 @@ YOLO/TensorRT 与 Qwen/Paraformer 分工不同，可保持各自模块。主仓�
 - 对当前部署源码运行 `apply_update.py --psdk ... --check`：基线检查拒绝，未写入文件。
 - 全部基线守卫中，`TrackMission.cc`、`VisualTrackStore.h` 缺失，`VehicleBase.h`、`WidgetHandler.cc` 与主仓库认可的基线不同。
 - 共有模块中有 17 个文件内容不同，涉及 Vehicle、FlightController、MOP、Pipeline、Widget 和配置层。
+- 此前运行的跟随程序备份 SHA-256 为 `7c979f656bc56b007d3a1e0c6faa5d3d5a41f146e3434b9a297c6ce5040ad2a9`，包含 `FORMATION_HEIGHT_WARN_ONLY_V1`、`FLEET_FUSED_NAV_V2`、`VOICE_RECON_BEARING_V3` 等 R7.3 功能标记，却不含 `UAV_STATUS` 和 `M4E_ROS_BRIDGE_SOCKET`。今天的控制台断联可由这组桥接功能差异直接解释；这不构成底层 SDK 版本冲突的证据。
 - 本次没有运行主仓库安装器，没有将主仓库的控制器写入飞机或替换当前机载程序。
 
 ## 建议的整合结构
