@@ -1,0 +1,231 @@
+"""Build a model-owned plan and validate the returned structure for preview."""
+import json
+import re
+import unicodedata
+
+
+ACTION_LABELS = {
+    "navigate": "前往",
+    "search": "查找",
+    "inspect": "巡检",
+    "check_route": "检查航线",
+    "photo": "拍照",
+    "record": "录像",
+    "return_home": "返航",
+    "hover": "悬停",
+    "rotate": "旋转",
+    "relative_move": "相对移动",
+    "follow": "跟踪",
+    "wait": "等待",
+    "listen": "试听",
+    "takeoff": "起飞",
+    "land": "降落",
+}
+# This hint only opens the separate single-action confirmation flow.
+DIRECT_PREFIX = r"(?:(?:请(?:帮我|让)?|帮我|让)?(?:无人机|飞机)?(?:现在|立刻|立即|马上|直接)?)"
+DIRECT_SUFFIX = r"(?:吧|一下)?[。.!！]*"
+DIRECT_REQUEST = {
+    "takeoff": re.compile(DIRECT_PREFIX + r"(?:起飞|升空|离地)" + DIRECT_SUFFIX),
+    "land": re.compile(DIRECT_PREFIX + r"(?:降落|落地|落回地面|着陆)" + DIRECT_SUFFIX),
+}
+MAX_STEPS = 8
+MAX_CONDITION_DEPTH = 2
+PROMPT = """把完整用户指令规划为 M400 文本预演。只输出 {"steps":[节点]}。理解目标、对象、顺序、条件和限制，再决定完整的任务结构。
+动作节点使用 {"action":"动作名","target":"对象或地点","details":"参数或要求"}。参数未提及就省略。检查可以独立出现，前往必须有原话依据。拍照或拍摄用 photo，录像用 record，保持位置用 hover，明确等待用独立的 wait。按原序保留航点字母数字，例如 Q 二六 写成 Q26。
+条件节点使用 {"if":"原话中的判断条件","then":[成立后的步骤],"else":[否则的步骤]}。if 取原话条件短句，保留判断对象的属性、参数和动作顺序。
+循环节点使用 {"repeat":[每轮动作],"if":"成功条件","then":[成功后的步骤],"else":[下一轮前的步骤],"end":"次数或结束条件","on_exhausted":[到达限制后的步骤]}。只写实际有的字段。开始时只做一次的动作在循环前与它并列。只有反复执行的动作进入 repeat。循环失败后去下一处的动作放在 else。没有给次数或终点时省略 end。未提到达到限制后的动作时省略 on_exhausted。原话未给的动作、数量、地点和条件都不要补写。
+相对移动用 relative_move。details 引用本次指令里的移动短句，包括方向和距离。后退或后移表示向后，前进表示向前。左、右、上、下各自独立。所有距离都使用本次指令的数值。
+起飞指令给出高度时，takeoff 的 details 写「目标高度 N 米」，N 取自用户原话。
+动作名为 __ACTIONS__。
+原话：先到C7，然后录像五秒，最后返回起飞点
+计划：{"steps":[{"action":"navigate","target":"C7"},{"action":"record","details":"五秒"},{"action":"return_home"}]}
+原话：若温度偏高就录像并返航，否则等三秒
+计划：{"steps":[{"if":"温度偏高","then":[{"action":"record"},{"action":"return_home"}],"else":[{"action":"wait","details":"三秒"}]}]}
+原话：到 F 七六检查货架标签，如果看清就录像，否则前往下一个货架继续检查
+计划：{"steps":[{"action":"navigate","target":"F76"},{"repeat":[{"action":"inspect","target":"货架标签"}],"if":"看清","then":[{"action":"record"}],"else":[{"action":"navigate","target":"下一个货架"}]}]}
+原话：反复录像读数盘，如果编号清楚就保持位置，否则等待片刻再试，最多三轮，仍不清楚就返航
+计划：{"steps":[{"repeat":[{"action":"record","target":"读数盘"}],"if":"编号清楚","then":[{"action":"hover"}],"else":[{"action":"wait"}],"end":"最多三轮","on_exhausted":[{"action":"return_home"}]}]}
+原话：前往M4寻找印有红色三角形的标牌，找到就拍照
+计划：{"steps":[{"action":"navigate","target":"M4"},{"action":"search","target":"印有红色三角形的标牌"},{"if":"找到","then":[{"action":"photo"}]}]}
+原话：反复观察仪表并录像，每轮再等两秒，重复四遍
+计划：{"steps":[{"repeat":[{"action":"inspect","target":"仪表"},{"action":"record"},{"action":"wait","details":"两秒"}],"end":"重复四遍"}]}
+无附加参数的单一明确起飞或降落只输出一个对应动作。没有任务时返回 {"steps":[]}。""".replace(
+    "__ACTIONS__", "、".join(f"{name}（{label}）" for name, label in ACTION_LABELS.items())
+)
+RETRY_FEEDBACK = "\n上一份输出不符合 steps JSON 格式。重新生成一份符合格式的完整计划。\n"
+
+
+def text_field(limit):
+    return {"type": "string", "minLength": 1, "maxLength": limit}
+
+
+def step_list(depth):
+    action = {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": list(ACTION_LABELS)},
+            "target": text_field(120),
+            "details": text_field(180),
+        },
+        "required": ["action"],
+        "additionalProperties": False,
+    }
+    item = action
+    if depth:
+        children = step_list(depth - 1)
+        required_children = {**children, "minItems": 1}
+        branches = {"if": text_field(180), "then": required_children, "else": children}
+        condition = {
+            "type": "object",
+            "properties": branches,
+            "required": ["if", "then"],
+            "additionalProperties": False,
+        }
+        loop = {
+            "type": "object",
+            "properties": {"repeat": required_children, **branches, "end": text_field(180), "on_exhausted": children},
+            "required": ["repeat"],
+            "additionalProperties": False,
+        }
+        item = {"anyOf": [action, condition, loop]}
+    return {"type": "array", "items": item, "maxItems": MAX_STEPS}
+
+
+def request_plan(text, feedback="", *, attempt=0):
+    prompt = PROMPT + RETRY_FEEDBACK + feedback if feedback else PROMPT
+    return {
+        "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
+        "temperature": 0.22 if attempt >= 2 else 0,
+        "seed": 1147 + attempt,
+        "max_tokens": 460,
+        "response_format": {
+            "type": "json_object",
+            "schema": {
+                "type": "object",
+                "properties": {"steps": step_list(MAX_CONDITION_DEPTH)},
+                "required": ["steps"],
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+def text_value(value, limit):
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= limit
+
+
+def valid_steps(steps, depth=MAX_CONDITION_DEPTH):
+    if not isinstance(steps, list) or len(steps) > MAX_STEPS:
+        return False
+    for step in steps:
+        if not isinstance(step, dict):
+            return False
+        if "if" in step or "repeat" in step:
+            loop = "repeat" in step
+            required = {"repeat"} if loop else {"if", "then"}
+            optional = {"if", "then", "else", "end", "on_exhausted"} if loop else {"else"}
+            branches = ("repeat", "then", "else", "on_exhausted") if loop else ("then", "else")
+            if (depth <= 0 or not required <= step.keys() <= required | optional
+                    or ("if" in step and not text_value(step["if"], 180))
+                    or (loop and ("then" in step or "else" in step) and "if" not in step)
+                    or (loop and "on_exhausted" in step and "end" not in step)
+                    or ("end" in step and not text_value(step["end"], 180))
+                    or any(not step[key] for key in branches if key in required)
+                    or not all(valid_steps(step[key], depth - 1) for key in branches if key in step)):
+                return False
+        else:
+            limits = {"action": 40, "target": 120, "details": 180}
+            if ("action" not in step
+                    or not all(key in limits and text_value(value, limits[key]) for key, value in step.items())
+                    or step["action"] not in ACTION_LABELS):
+                return False
+    return True
+
+
+def unique_object(fields):
+    result = dict(fields)
+    if len(fields) != len(result):
+        raise ValueError("duplicate field")
+    return result
+
+
+def describe_steps(steps, issues, indent=""):
+    lines = []
+    for index, step in enumerate(steps, 1):
+        prefix = f"{indent}{index}. "
+        if "repeat" in step:
+            issues.add("循环及现场条件仅供文本预演。")
+            child_indent = indent + "   "
+            lines.append(f"{prefix}重复执行：")
+            lines.extend(describe_steps(step["repeat"], issues, child_indent))
+            if "if" in step:
+                lines.append(f"{child_indent}如果{step['if']}：")
+                lines.extend(describe_steps(step.get("then", []), issues, child_indent + "   "))
+                lines.append(f"{child_indent}随后结束循环。")
+            if step.get("else"):
+                lines.append(f"{child_indent}条件未满足且可继续时：")
+                lines.extend(describe_steps(step["else"], issues, child_indent + "   "))
+                lines.append(f"{child_indent}然后开始下一轮。")
+            end = step.get("end")
+            if step.get("on_exhausted"):
+                lines.append(f"{child_indent}达到结束条件「{end}」时：")
+                lines.extend(describe_steps(step["on_exhausted"], issues, child_indent + "   "))
+            elif end:
+                lines.append(f"{child_indent}结束条件：{end}")
+            continue
+        if "if" in step:
+            issues.add("现场条件尚未接入自动判断。")
+            lines.append(f"{prefix}如果{step['if']}：")
+            lines.extend(describe_steps(step["then"], issues, indent + "   "))
+            if step.get("else"):
+                lines.append(f"{indent}   否则：")
+                lines.extend(describe_steps(step["else"], issues, indent + "      "))
+            continue
+        action = step["action"]
+        label = ACTION_LABELS.get(action, action)
+        target = step.get("target", "")
+        details = step.get("details")
+        lines.append(f"{prefix}{label}{(' ' + target) if target else ''}{('（' + details + '）') if details else ''}")
+        if action in {"navigate", "check_route"}:
+            issues.add("航点和航线尚未通过实机地图验证。")
+        if action == "takeoff" and (target or details):
+            issues.add("带参数的起飞仅供文本预演。当前起飞接口没有目标高度参数。")
+        elif action not in DIRECT_REQUEST:
+            issues.add(f"「{label}」未接入此控制台的自动执行。")
+    return lines
+
+
+def direct_action_hint(steps, text):
+    if len(steps) != 1 or steps[0].keys() != {"action"}:
+        return None
+    action = steps[0]["action"]
+    verb = DIRECT_REQUEST.get(action)
+    spoken = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
+    return action if verb and verb.fullmatch(spoken) else None
+
+
+def render_plan(raw, text):
+    try:
+        plan = json.loads(raw, object_pairs_hook=unique_object)
+    except (TypeError, ValueError):
+        plan = None
+    if not isinstance(plan, dict) or plan.keys() != {"steps"} or not valid_steps(plan["steps"]):
+        return {
+            "plan": None, "mode": "preview", "command": "模型返回的结构化计划无效。",
+            "analysis": "计划必须包含 steps 数组及符合 Schema 的节点。", "direct_action": None, "retry": True,
+        }
+    steps = plan["steps"]
+    if not steps:
+        return {
+            "plan": plan, "mode": "preview", "command": "没有识别到任务动作。",
+            "analysis": "", "direct_action": None,
+        }
+    issues = set()
+    lines = describe_steps(steps, issues)
+    return {
+        "plan": plan,
+        "mode": "conditional_preview" if any("if" in step or "repeat" in step for step in steps) else "preview",
+        "command": "\n".join(lines),
+        "analysis": " ".join(sorted(issues)),
+        "direct_action": direct_action_hint(steps, text),
+    }

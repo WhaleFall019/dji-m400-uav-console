@@ -1,7 +1,0 @@
-# Aircraft yaw relative to the initial heading. Positive turns left (ROS FLU).
-float64 yaw_radians
----
-bool success
-string reason
----
-string phase

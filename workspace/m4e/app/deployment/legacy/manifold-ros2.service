@@ -1,0 +1,6 @@
+[Unit]
+Description=Manifold M4E ROS2 control services
+
+[Service]
+Type=exec
+ExecStart=%h/manifold-jammy/launch-ros2.sh

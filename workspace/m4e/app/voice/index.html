@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>妙算 3 语音巡检验证</title>
+<style>
+:root { color-scheme: light; --ink: #182b29; --muted: #526865; --accent: #0a6855; --edge: #d9e5e2; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: #f3f8f6; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+main { width: min(960px, calc(100% - 40px)); margin: 8vh auto 48px; }
+h1 { margin: 0; font-size: clamp(29px, 5vw, 43px); letter-spacing: -.04em; }
+h2 { margin: 0; font-size: 19px; }
+header p { color: var(--muted); margin: 5px 0 26px; }
+section { border: 1px solid var(--edge); border-radius: 16px; background: #fff; padding: 22px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+button, .upload { border: 1px solid var(--edge); border-radius: 9px; padding: 8px 15px; font: inherit; font-weight: 600; background: white; color: var(--ink); cursor: pointer; }
+button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+button:disabled { opacity: .48; cursor: default; }
+button:focus-visible, .upload:focus-within, textarea:focus-visible { outline: 3px solid #58a896; outline-offset: 2px; }
+.upload { position: relative; }
+.upload input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+#status { margin: 14px 0 0; min-height: 26px; color: var(--muted); }
+#status.error { color: #a23027; }
+.example { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+.results { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; margin-top: 14px; }
+.results section { min-height: 220px; }
+.engine { color: var(--muted); font-size: 13px; margin: 2px 0 14px; }
+textarea { width: 100%; min-height: 82px; padding: 8px; border: 1px solid var(--edge); border-radius: 8px; color: var(--ink); font: inherit; resize: vertical; }
+#replan { padding: 4px 10px; margin-top: 6px; font-size: 14px; }
+#correction { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #eef7f3; font-size: 14px; }
+#correction-text { margin-bottom: 0; }
+.output { overflow-wrap: anywhere; white-space: pre-wrap; margin: 6px 0; }
+.placeholder { color: var(--muted); }
+strong.output { display: block; font-size: 18px; color: var(--accent); }
+details { margin-top: 14px; color: var(--muted); font-size: 13px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media(max-width: 720px) { main { margin-top: 32px; } .results { grid-template-columns: 1fr; } .results section { min-height: auto; } }
+</style>
+<main>
+  <header>
+    <h1>妙算 3 语音巡检验证</h1>
+    <p>语音转写与指令预演在妙算 3 上运行。<a href="/m4e">起飞与降落</a></p>
+  </header>
+  <section aria-label="语音输入">
+    <div class="controls">
+      <button class="primary" id="record">开始录音</button>
+      <button id="stop" disabled>停止并识别</button>
+      <label class="upload">选择录音文件<input id="upload" aria-label="选择录音文件" type="file" accept="audio/*"></label>
+    </div>
+    <p class="example">试着说「前往椅子，到点后拍照」。</p>
+    <p id="status" role="status">已就绪，可以开始录音。</p>
+  </section>
+  <div class="results">
+    <section>
+      <h2>语音转写</h2>
+      <p class="engine" id="asr-meta">Paraformer INT8</p>
+      <textarea id="transcript" rows="3" aria-label="识别到的文字" placeholder="转写会显示在这里，也可以手动校对。"></textarea>
+      <div id="correction" aria-live="polite" hidden>
+        <strong id="correction-summary"></strong>
+        <p id="correction-text" class="output"></p>
+      </div>
+      <button id="replan" disabled>用当前文字生成指令</button>
+    </section>
+    <section>
+      <h2>模型选择与核对</h2>
+      <p class="engine" id="model-meta">Qwen3 1.7B</p>
+      <p id="analysis" class="output placeholder">等待语音输入。</p>
+    </section>
+    <section>
+      <h2>生成的指令</h2>
+      <p class="engine" id="plan-kind">预演结果</p>
+      <p id="command" class="output placeholder">等待模型输出。</p>
+      <details><summary>Qwen 输出的动作标签</summary><pre id="raw"></pre></details>
+    </section>
+  </div>
+</main>
+<script>
+const byId = (id) => document.getElementById(id);
+const record = byId("record"), stop = byId("stop"), upload = byId("upload");
+const transcript = byId("transcript"), replan = byId("replan");
+let recorder, timer, busy = false;
+
+function status(message, isError = false) {
+  byId("status").textContent = message;
+  byId("status").className = isError ? "error" : "";
+}
+
+function update() {
+  const recording = recorder?.state === "recording";
+  record.disabled = busy || recording;
+  stop.disabled = !recording;
+  upload.disabled = busy || recording;
+  replan.disabled = busy || recording || !transcript.value.trim();
+}
+
+async function post(path, body, contentType) {
+  const response = await fetch(path, {method: "POST", body, headers: {"Content-Type": contentType}});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "处理失败，请再试一次。");
+  return data;
+}
+
+function clearPlan() {
+  byId("analysis").textContent = "等待模型输出。";
+  byId("command").textContent = "等待模型输出。";
+  byId("raw").textContent = "";
+  byId("plan-kind").textContent = "预演结果";
+  byId("model-meta").textContent = "Qwen3 1.7B";
+}
+
+function showCorrections(result) {
+  const corrections = result.corrections || [];
+  byId("correction").hidden = corrections.length === 0;
+  byId("correction-summary").textContent = corrections.map(({from, to}) => `${from} → ${to}`).join("，");
+  byId("correction-text").textContent = result.corrected_text || "";
+}
+
+async function plan() {
+  clearPlan();
+  status("Qwen3 正在根据转写生成指令…");
+  const result = await post("/api/plan", JSON.stringify({text: transcript.value.trim()}), "application/json");
+  showCorrections(result);
+  byId("model-meta").textContent = `Qwen3 1.7B · ${result.seconds} 秒`;
+  byId("analysis").textContent = result.analysis;
+  byId("analysis").classList.remove("placeholder");
+  byId("command").textContent = result.command;
+  byId("command").classList.remove("placeholder");
+  byId("raw").textContent = result.raw || "本次无动作标签。";
+  if (result.mode === "conditional_preview") {
+    byId("plan-kind").textContent = "条件分支预览";
+    status("已完成条件分支分析。");
+  } else {
+    status("已完成指令预演。可以校对转写，再让模型分析一次。");
+  }
+}
+
+async function processAudio(audio) {
+  busy = true;
+  clearPlan();
+  transcript.value = "";
+  showCorrections({});
+  byId("asr-meta").textContent = "Paraformer INT8";
+  status("Paraformer 正在识别语音…");
+  update();
+  try {
+    const result = await post("/api/transcribe", audio, audio.type || "application/octet-stream");
+    transcript.value = result.text;
+    showCorrections(result);
+    byId("asr-meta").textContent = `Paraformer INT8 · ${result.seconds} 秒`;
+    await plan();
+  } catch (error) {
+    status(error.message, true);
+  } finally {
+    busy = false;
+    update();
+  }
+}
+
+record.onclick = async () => {
+  let stream;
+  busy = true;
+  update();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    recorder.onstop = () => {
+      clearTimeout(timer);
+      stream.getTracks().forEach((track) => track.stop());
+      processAudio(new Blob(chunks, {type: recorder.mimeType}));
+    };
+    recorder.start();
+    timer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, 30000);
+    status("正在录音，说完后点击「停止并识别」。");
+  } catch (error) {
+    stream?.getTracks().forEach((track) => track.stop());
+    status("无法使用麦克风。可以允许浏览器访问麦克风，或选择录音文件。", true);
+  } finally {
+    busy = false;
+    update();
+  }
+};
+
+stop.onclick = () => {
+  busy = true;
+  recorder.stop();
+  update();
+};
+
+upload.onchange = () => {
+  if (upload.files.length) processAudio(upload.files[0]);
+  upload.value = "";
+};
+
+transcript.oninput = () => {
+  showCorrections({});
+  update();
+};
+replan.onclick = async () => {
+  busy = true;
+  update();
+  try { await plan(); }
+  catch (error) { status(error.message, true); }
+  finally { busy = false; update(); }
+};
+</script>
+</html>

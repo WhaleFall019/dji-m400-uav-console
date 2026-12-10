@@ -1,7 +1,0 @@
-# Target height in metres relative to the takeoff point.
-float64 target_height_m
----
-bool success
-string reason
----
-float64 height_m

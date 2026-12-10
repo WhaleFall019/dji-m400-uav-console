@@ -1,5 +1,0 @@
-__pycache__/
-*.pyc
-reports/session-*.json
-reports/*.pid
-.local-model.json

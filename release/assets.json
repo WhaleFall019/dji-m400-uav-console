@@ -1,0 +1,60 @@
+{
+  "tag": "v2026.12.10-manifold",
+  "source_of_truth": "Manifold 192.168.77.2 deployed files; controller APK retained separately with its original provenance",
+  "assets": [
+    {
+      "file": "qwen3-1.7b-v9-q8_0.gguf",
+      "bytes": 1834426336,
+      "sha256": "d04f0452fe0c9b7f5c5911be005f8a4a3e19fb358d3a65fc92d7c5d6a0aa1c75",
+      "origin": "Manifold file",
+      "device_source": "/home/dji/box/workspace/m4e/app/model.gguf",
+      "url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.10-manifold/qwen3-1.7b-v9-q8_0.gguf"
+    },
+    {
+      "file": "paraformer-int8-models-20261209.tar.gz",
+      "bytes": 209127320,
+      "sha256": "61b18b2e743f5f0de07ed39841331d72dcc213ba5c1a898fc4249548762a1959",
+      "origin": "Archive created on Manifold; all three member hashes rechecked on 2026-12-10",
+      "device_source": "/home/dji/box/workspace/m4e/app/asr-models",
+      "url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.10-manifold/paraformer-int8-models-20261209.tar.gz"
+    },
+    {
+      "file": "m3_widget_gimbal-aarch64-psdk3.17.0",
+      "bytes": 2368088,
+      "sha256": "e7eb9a0ecd71c729bb83e5e7046f6c9026150e7224d09c408550ccb5d49d6a38",
+      "origin": "Manifold installed native executable",
+      "device_source": "/home/dji/m3_widget_gimbal_v2/build/m3_widget_gimbal",
+      "url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.10-manifold/m3_widget_gimbal-aarch64-psdk3.17.0"
+    },
+    {
+      "file": "manifold-source-20261210.tar.gz",
+      "bytes": 86658271,
+      "sha256": "25884bc76c52a3eacbb0c1da24336ed105030db00311a462fcf0e454aa32ca73",
+      "origin": "Source archive created on Manifold with credential redactions",
+      "device_source": "/home/dji/box/workspace/m400/logs/github-manifold-20261210T012803Z/manifold-source-20261210.tar.gz",
+      "url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.10-manifold/manifold-source-20261210.tar.gz"
+    },
+    {
+      "file": "M400UavConsole-0.6.3-json.apk",
+      "bytes": 166722611,
+      "sha256": "611827914d16150122c21cbbcffecd771bdc491f0e8833ae93f0f7f0464c21d0",
+      "origin": "Separate existing controller backup: built on Mac; installed and UI-verified on DJI RC PLUS 2 on 2026-12-09; not extracted from Manifold",
+      "device_source": null,
+      "url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.10-manifold/M400UavConsole-0.6.3-json.apk"
+    }
+  ],
+  "asr_archive_members": [
+    {
+      "file": "model.int8.onnx",
+      "sha256": "90bc03034ae1bef9575f8cc798cd1519c8be8aa9e8b458a033e32017ff4d584c"
+    },
+    {
+      "file": "tokens.txt",
+      "sha256": "6c0e3b35cece259829e6cb5b8d90d13db88f61ea3a2953d11898e4b2bfd7a2e2"
+    },
+    {
+      "file": "uav_command_aliases.json",
+      "sha256": "2597ec68855bcf88e85bf30d94a4c60353c78ec8aa6197f9c0693955595376c0"
+    }
+  ]
+}

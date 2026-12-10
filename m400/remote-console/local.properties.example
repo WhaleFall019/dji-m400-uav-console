@@ -1,4 +1,0 @@
-# Copy to local.properties and provide your own DJI application key.
-MSDK_APP_KEY=YOUR_DJI_MSDK_APP_KEY
-# Alternatively provide ANDROID_HOME in the build environment.
-# sdk.dir=/absolute/path/to/Android/sdk
