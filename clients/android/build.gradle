@@ -1,0 +1,78 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+}
+
+def local = new Properties()
+def localFile = file('local.properties')
+if (localFile.isFile()) {
+    localFile.withInputStream { local.load(it) }
+}
+def appKey = providers.environmentVariable('MSDK_APP_KEY').orNull ?: local.getProperty('MSDK_APP_KEY', '')
+def embeddedConsole = layout.buildDirectory.dir('generated/console')
+def embedConsole = tasks.register('embedConsole', Copy) {
+    from(providers.environmentVariable('UAV_CONSOLE_HTML').orNull ?: '../../workspace/m400/app/console/m4e.html')
+    into(embeddedConsole)
+    rename('m4e.html', 'console.html')
+}
+
+android {
+    namespace 'dev.manifold.uavconsole'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'dev.manifold.uavconsole'
+        minSdk 28
+        targetSdk 35
+        versionCode 18
+        versionName '0.8.6-forward-height'
+        manifestPlaceholders = [DJI_APP_KEY: appKey]
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    def keyHome = System.getenv('XDG_CONFIG_HOME') ?:
+            "${System.getProperty('user.home')}/Library/Application Support"
+    def previewKey = file("${keyHome}/manifold-uav-console/preview-signing.p12")
+    if (previewKey.isFile()) {
+        signingConfigs {
+            debug {
+                storeFile previewKey
+                storeType 'PKCS12'
+                keyAlias 'uavpreview'
+                storePassword 'android'
+                keyPassword 'android'
+            }
+        }
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'radio/AndroidManifest.xml'
+            java.srcDirs = ['src', 'radio']
+            res.srcDirs = ['res']
+            assets.srcDir embeddedConsole
+        }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+            keepDebugSymbols += ['**/*.so']
+        }
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn embedConsole
+    doFirst {
+        if (appKey.trim().isEmpty()) {
+            throw new GradleException('Set MSDK_APP_KEY for dev.manifold.uavconsole in local.properties or the environment.')
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.dji:dji-sdk-v5-aircraft:5.20.1'
+    compileOnly 'com.dji:dji-sdk-v5-aircraft-provided:5.20.1'
+    runtimeOnly 'androidx.appcompat:appcompat:1.6.1'
+    runtimeOnly 'com.iqiyi.xcrash:xcrash-android-lib:3.1.0'
+    runtimeOnly 'org.jetbrains.kotlin:kotlin-stdlib:2.1.0'
+}

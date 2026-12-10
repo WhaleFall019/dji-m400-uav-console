@@ -22,11 +22,15 @@ from console.radio_requests import RadioRequests
 from console.radio_recording import RadioRecording
 from console.emergency_landing import EmergencyLanding
 from console.audio_uploads import AudioUploads
+from console.vision_control import VisionControl, contains_vision
+from skills.runtime import RuntimeSkills,contains_skill
 from planner.compact_plan import render_plan, request_plan
+from console.plan_filter import admit_preview
 from ros_bridge.json_to_ros2 import Ros2PlanClient
 from ros_bridge.motion_client import MotionError
 from ros_bridge.psdk_client import BridgeError, LocalController
 from ros_bridge.simulator_client import SimulationError
+from ros_bridge.simulator_guard import simulator_state
 
 
 MODEL_URL = "http://127.0.0.1:18714"
@@ -102,6 +106,8 @@ class Handler(BaseHTTPRequestHandler):
             status["battery_percent"] = self.server.telemetry.battery_percent()
             status["simulator"] = self.server.simulator.status()
             status['flight_executing'] = self.server.flight.active
+            status['vision'] = self.server.vision.status()
+            status['skills'] = self.server.skills.catalog()
             status['flight_queue'] = self.server.flight.queue.snapshot()
             status['landing'] = self.server.landing.snapshot()
             status['bench_voice_ready'] = status['ready'] and status['flight_state'] in ('ground', 'motors_on_ground')
@@ -139,6 +145,8 @@ class Handler(BaseHTTPRequestHandler):
                          '/api/m400/record/upload',
                          '/api/m400/emergency-land',
                          '/api/m400/bench/execute',
+                         '/api/m400/vision/detect', '/api/m400/vision/ping', '/api/m400/vision/stop',
+                         '/api/m400/vision/simulator/ping', '/api/m400/vision/simulator/stop',
                          "/api/m400/motion/plan", "/api/m400/motion/execute",
                          "/api/m400/simulator/plan", "/api/m400/simulator/execute", "/api/m400/simulator/stop"}:
             self.handle_m4e_control()
@@ -201,6 +209,9 @@ class Handler(BaseHTTPRequestHandler):
                 executing = self.server.execution_lock.acquire(blocking=False)
                 if not executing:
                     raise SimulationError('已有飞控任务正在执行。')
+                if (not str(request.get('plan_id','')).startswith(('vision_','skill_','simskill_'))
+                        and self.server.vision.status().get('active')):
+                    raise SimulationError('人员跟踪或侦察正在执行，请先停止视觉任务。')
             if self.path == '/api/m400/bench/execute':
                 with self.server.m4e_control.lock:
                     entry = self.server.m4e_control.plans.get(request.get('plan_id'))
@@ -211,6 +222,14 @@ class Handler(BaseHTTPRequestHandler):
                 if request.get('mode') not in ('flight', 'simulation'):
                     raise SimulationError('请指定实机或仿真模式。')
                 def stop_tasks():
+                    self.server.skills.clear()
+                    self.server.sim_skills.clear()
+                    try:
+                        self.server.vision.stop()
+                    except (BridgeError, SimulationError):
+                        pass  # The priority landing still cancels native following.
+                    try:self.server.sim_vision.stop()
+                    except (BridgeError, SimulationError):pass
                     self.server.flight.stop()
                     self.server.simulator.stop()
                     self.server.radio_recording.stop(wait=False)
@@ -225,16 +244,40 @@ class Handler(BaseHTTPRequestHandler):
                 if (request.get('mode') != 'flight' or not isinstance(text, str) or not text.strip()
                         or len(text) > 500 or '\r' in text or '\n' in text):
                     raise SimulationError('请输入实机模式的单行指令。')
+                if not request.get('vision_epoch'):
+                    request['vision_epoch']=self.server.vision.status().get('epoch')
+                if not self.server.flight.active:
+                    self.server.flight.queue.clear()
                 result = preview(text.strip(), basic=True)
                 if result.get('plan') is not None:
-                    try:
-                        result['flight_plan'] = self.server.flight.prepare(result['plan'])
-                    except SimulationError as error:
-                        result['analysis'] = ' '.join(filter(None, (result.get('analysis'), str(error))))
+                    def prepare(plan):
+                        if contains_skill(plan):
+                            return self.server.skills.prepare(plan,request)
+                        if contains_vision(plan):
+                            return self.server.vision.prepare(plan,request)
+                        return self.server.flight.prepare(plan)
+                    admit_preview(result, 'flight_plan', prepare)
             elif self.path == '/api/m400/flight/execute':
-                result = self.server.flight.execute(request)
+                if str(request.get('plan_id','')).startswith('skill_'):
+                    result = self.server.skills.execute(request)
+                elif str(request.get('plan_id','')).startswith('vision_'):
+                    result = self.server.vision.execute(request)
+                else:
+                    result = self.server.flight.execute(request)
             elif self.path == '/api/m400/flight/stop':
                 result = self.server.flight.stop(request.get('plan_id'))
+                if self.server.vision.status().get('active'):
+                    self.server.vision.stop()
+            elif self.path == '/api/m400/vision/detect':
+                result = self.server.vision.detect(request)
+            elif self.path == '/api/m400/vision/ping':
+                result = self.server.vision.heartbeat(request)
+            elif self.path == '/api/m400/vision/stop':
+                result = self.server.vision.stop()
+            elif self.path == '/api/m400/vision/simulator/ping':
+                result = self.server.sim_vision.heartbeat(request)
+            elif self.path == '/api/m400/vision/simulator/stop':
+                result = self.server.sim_vision.stop()
             elif self.path == '/api/m400/record/start':
                 if self.server.landing.snapshot()['active']:
                     raise SimulationError('停止并降落正在执行，请等待飞控确认落地。')
@@ -249,22 +292,29 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.audio_uploads.request(request)
             elif self.path == "/api/m400/simulator/stop":
                 result = self.server.simulator.stop()
+                self.server.sim_skills.clear()
+                self.server.sim_vision.stop()
             elif self.path == "/api/m400/simulator/execute":
-                result = self.server.simulator.execute(request)
+                if str(request.get('plan_id','')).startswith('simskill_'):
+                    result = self.server.sim_skills.execute(request)
+                else:
+                    result = self.server.simulator.execute(request)
             elif self.path == "/api/m400/simulator/plan":
                 text = request.get("text")
                 if (request.get("mode") != "simulation" or not isinstance(text, str) or not text.strip()
                         or len(text) > 500 or "\r" in text or "\n" in text):
                     raise SimulationError("请输入仿真模式的单行指令。")
-                if not self.server.simulator.status()["ready"]:
-                    raise SimulationError("请先在 Mac 的 Assistant 2 中开启 M400 仿真。")
+                if not request.get('vision_epoch'):
+                    request['vision_epoch']=self.server.vision.status().get('epoch')
+                if not self.server.simulator.active:
+                    self.server.simulator.queue.clear()
                 result = preview(text.strip(), basic=True)
                 if result.get('plan') is not None:
-                    try:
-                        result["simulation_plan"] = self.server.simulator.prepare(result['plan'])
-                        result["analysis"] = "仿真计划已生成。"
-                    except SimulationError as error:
-                        result['analysis'] = ' '.join(filter(None, (result.get('analysis'), str(error))))
+                    def prepare(plan):
+                        if contains_skill(plan):
+                            return self.server.sim_skills.prepare(plan,request)
+                        return self.server.simulator.prepare(plan)
+                    admit_preview(result, 'simulation_plan', prepare)
             elif self.path == "/api/m400/motion/plan":
                 text = request.get("text")
                 if (request.get("mode") != "flight" or not isinstance(text, str) or not text.strip()
@@ -316,6 +366,13 @@ if __name__ == "__main__":
     landing_active = lambda: server.landing.snapshot()['active']
     server.simulator = Simulator(ros_python, blocked=landing_active)
     server.flight = FlightPlans(server.m4e_control.status, server.simulator, ros_python, blocked=landing_active)
+    server.vision = VisionControl(telemetry,server.m4e_control.status,
+        blocked=lambda: landing_active() or server.flight.active or server.simulator.status().get('ready',False))
+    server.skills = RuntimeSkills(server.vision)
+    server.sim_vision = VisionControl(telemetry,server.m4e_control.status,
+        blocked=lambda: landing_active() or server.flight.active or server.simulator.active,
+        mode='simulation',simulation_state=simulator_state)
+    server.sim_skills = RuntimeSkills(server.sim_vision)
     server.radio = RadioRequests()
     server.recognizer = SpeechRecognizer(Path("/workspace/m400/app/asr-models"))
     server.asr_lock = Lock()

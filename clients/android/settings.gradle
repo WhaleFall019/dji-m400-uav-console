@@ -1,0 +1,19 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        def artifactCache = System.getenv('UAV_DJI_ARTIFACT_CACHE')
+        if (artifactCache) {
+            maven { url = uri(artifactCache) }
+        }
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'M400UavConsole'

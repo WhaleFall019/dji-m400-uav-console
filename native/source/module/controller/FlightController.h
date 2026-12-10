@@ -10,6 +10,8 @@
 #include "TrackStore.h"
 #include "mop/RosMotion.h"
 #include "vehicle/VehicleBase.h"
+#include "controller/VisualFlightContext.h"
+#include "controller/VisualFollowMission.h"
 
 namespace maicro {
 enum class FlightCmd {
@@ -33,6 +35,7 @@ enum class FlightCmd {
   ROS_MOTION,
   SIMULATION_TAKEOFF,
   BASIC_TAKEOFF,
+  VISUAL_FOLLOW,
 };
 
 enum class BenchPulseState {
@@ -110,7 +113,7 @@ typedef struct {
 // 飞行控制: 起飞/降落/飞往目标点/返航/航迹执行.
 // 每个动作在工作线程中执行并监控完成状态; 收到新的飞行命令时,
 // 当前动作的监控会被中断, 立即执行新命令(例如飞行途中按"降落"或"返航").
-class FlightController {
+class FlightController : public VisualFlightContext {
  public:
   typedef std::function<void(const std::string &msg)> Notifier;
   /** 航迹事件输出(由 MopCommandServer 接线为向 App 推送 TRK,EVT 行) */
@@ -128,6 +131,15 @@ class FlightController {
   uint64_t PostSimulationTakeoff(bool simulated = true);
   std::string SimulationTakeoffStatus(uint64_t generation);
   RosMotion &Motion() { return motion_; }
+  TaskWorker &Worker() override { return worker_; }
+  VehicleBase *Vehicle() override { return vehicle_; }
+  void SetVisualTracker(VisualTrackStore *tracks) { follow_.Configure(this,tracks); }
+  void SetFollowEvents(VisualFollowMission::Event event) { follow_.SetEvent(std::move(event)); }
+  const char *RequestVisualFollow(uint64_t epoch,uint64_t id,const FollowSettings &settings);
+  const char *RequestVisualRecon(const ReconRequest &request,const FollowSettings &settings);
+  bool RequestVisualFollowStop();
+  void KeepVisualFollowAlive() { follow_.KeepAlive(); }
+  bool IsVisualFollowing() const { return followBusy_.load(); }
   bool RequestBenchMotorStop();
   void CancelRosFlightMonitor() { rosFlightInterrupted_ = true; }
   const char *GetBenchPulseState() const;
@@ -262,6 +274,8 @@ class FlightController {
   VehicleBase *vehicle_ = nullptr;
   S_FlightConf conf_;
   TaskWorker worker_;
+  VisualFollowMission follow_;
+  std::atomic<bool> followBusy_{false};
   Notifier notifier_ = nullptr;
   EventSink eventSink_ = nullptr;
   // 起飞成功时记录的位置(RTK融合坐标), RTK返航的目的地

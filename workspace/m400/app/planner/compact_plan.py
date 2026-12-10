@@ -3,7 +3,9 @@ import json
 import re
 import unicodedata
 
+from .basic_prompt import BASIC_PROMPT
 from .command_params import MOTION_STATES, PARAMETER_FIELDS, parameter_lines, valid_params
+from skills.catalog import SKILLS,call_nodes,valid_call,planner_prompt
 
 
 ACTION_LABELS = {
@@ -18,6 +20,8 @@ ACTION_LABELS = {
     "rotate": "旋转",
     "relative_move": "相对移动",
     "follow": "跟踪",
+    "recon": "定向侦察",
+    "stop_follow": "停止跟踪",
     "wait": "等待",
     "listen": "试听",
     "takeoff": "起飞",
@@ -60,22 +64,17 @@ PROMPT = """你是 M400 的任务规划器。读完整指令，只返回 {"steps
 原话：若温度偏高就录像并返航，否则等三秒
 计划：{"steps":[{"if":"温度偏高","then":[{"action":"record"},{"action":"return_home"}],"else":[{"action":"wait","params":{"duration_s":3}}]}]}
 单一指令「起飞」输出 {"steps":[{"action":"takeoff"}]}。没有任务时返回 {"steps":[]}。""".replace(
-    "__ACTIONS__", "、".join(f"{name}（{label}）" for name, label in ACTION_LABELS.items())
+    "__ACTIONS__", "、".join(f"{name}（{label}）" for name, label in ACTION_LABELS.items() if name not in {'follow','recon','stop_follow'})
 )
-BASIC_PROMPT = """你将无人机口令完整转换为有序步骤，只输出 {"steps":[动作]}。起飞 takeoff，前后左右上下飞 relative_move，转向 rotate，悬停 hover，等待 wait，返航 return_home，降落 land。每个动作按原顺序保留，句尾降落也要单独保留。
-参数仅填写该动作明确说出的内容。起飞高度 target_height_m；移动 direction、distance_m；旋转 direction、angle_deg；悬停和等待 duration_s。direction 仅用 forward/backward/left/right/up/down，旋转仅用 left/right。单位为米、度、秒。数字转换为数字值。缺少数值就省略该字段，保留已知方向。禁止默认角度，禁止把前一个动作的距离沿用到下一步。全部参数未知时省略 params。
-例：向左飞三米，再右转，然后向上飞
-{"steps":[{"action":"relative_move","params":{"direction":"left","distance_m":3}},{"action":"rotate","params":{"direction":"right"}},{"action":"relative_move","params":{"direction":"up"}}]}
-例：起飞四米，悬停六秒，然后降落
-{"steps":[{"action":"takeoff","params":{"target_height_m":4}},{"action":"hover","params":{"duration_s":6}},{"action":"land"}]}"""
 
 PROMPT = SCOPE_RULES + "\n" + PROMPT + SQUARE_EXAMPLE
-BASIC_PROMPT = SCOPE_RULES + "\n" + BASIC_PROMPT + SQUARE_EXAMPLE
+PROMPT += '\n'+planner_prompt()
 
 RETRY_FEEDBACK = "\n上一份输出有误。请按反馈重新生成完整且符合 steps JSON 格式的计划。\n"
 PHASE_REQUESTS = {
     "takeoff": re.compile(r"起飞(?!点|位置|高度|参数|条件)|升空|离地|升起|(?:上升|升|飞)(?:到|至)(?=[零〇一二两三四五六七八九十百点\d.]+米)"),
     "land": re.compile(r"降落(?!点|位置|高度|参数|条件)|落地(?!点|位置)|落回地面|着陆(?!点|位置)"),
+    "return_home": re.compile(r"返航|返回起飞点"),
 }
 NON_REQUEST_PREFIX = re.compile(
     r"(?:不要|不用|不必|不需要|无需|禁止|切勿|不能|不可|别|不|已经|已)"
@@ -102,19 +101,40 @@ def text_field(limit):
     return {"type": "string", "minLength": 1, "maxLength": limit}
 
 
-def step_list(depth):
+def has_explicit_number(text):
+    spoken = unicodedata.normalize('NFKC', text).lower()
+    return bool(re.search(r'\d|[零〇一二两三四五六七八九十百千万]+(?:点[零〇一二两三四五六七八九]+)?(?:米|m|秒|s|度|分钟|分|张|次)', spoken))
+
+
+def stop_only_request(text):
+    spoken = re.sub(r'\s+', '', unicodedata.normalize('NFKC', text))
+    return bool(re.fullmatch(r'(?:请|请帮我|帮我|现在|立即|马上)?(?:停止|关闭|结束|取消)(?:当前的?|正在进行的?)?(?:人员|目标)?(?:识别|检测|跟踪|侦察|侦查|视觉)(?:任务|功能)?[。！!.]*', spoken))
+
+
+def stop_calls():
+    nodes = call_nodes()
+    detect = nodes[0]
+    detect['properties']['args'] = {'type':'object', 'properties':{'enabled':{'const':False}},
+                                  'required':['enabled'], 'additionalProperties':False}
+    return {'type':'array','items':{'anyOf':[detect,nodes[-1]]},'minItems':1,'maxItems':1}
+
+
+def step_list(depth, numeric_params=True):
     def action_node(names, fields=None):
-        properties = {"action": {"type": "string", "enum": names}, "target": text_field(120)}
+        properties = {"action": {"type": "string", "enum": names}}
+        if not set(names) <= {'takeoff','land','return_home','relative_move','hover','wait','rotate'}:
+            properties['target'] = text_field(120)
         if fields:
             properties["params"] = {
                 "type": "object", "properties": fields, "minProperties": 1, "additionalProperties": False,
             }
         return {"type": "object", "properties": properties, "required": ["action"], "additionalProperties": False}
 
-    items = [action_node([name for name in ACTION_LABELS if name not in PARAMETER_FIELDS])]
-    items.extend(action_node([name], fields) for name, fields in PARAMETER_FIELDS.items())
+    items = [action_node([name]) for name in ACTION_LABELS if name not in PARAMETER_FIELDS and name not in {'follow','recon','stop_follow'}]+call_nodes()
+    items.extend(action_node([name], fields if numeric_params else {k:v for k,v in fields.items() if v['type']=='string'})
+                 for name, fields in PARAMETER_FIELDS.items() if name not in {'follow','recon'})
     if depth:
-        children = step_list(depth - 1)
+        children = step_list(depth - 1, numeric_params)
         required_children = {**children, "minItems": 1}
         branches = {"if": text_field(180), "then": required_children, "else": children}
         items.extend((
@@ -139,7 +159,7 @@ def request_plan(text, feedback="", *, attempt=0, basic=False):
             "type": "json_object",
             "schema": {
                 "type": "object",
-                "properties": {"steps": step_list(0 if basic else MAX_CONDITION_DEPTH)},
+                "properties": {"steps": stop_calls() if stop_only_request(text) else step_list(0 if basic else MAX_CONDITION_DEPTH, has_explicit_number(text))},
                 "required": ["steps"],
                 "additionalProperties": False,
             },
@@ -157,6 +177,9 @@ def valid_steps(steps, depth=MAX_CONDITION_DEPTH):
     for step in steps:
         if not isinstance(step, dict):
             return False
+        if 'skill' in step:
+            if not valid_call(step):return False
+            continue
         if "if" in step or "repeat" in step:
             loop = "repeat" in step
             required = {"repeat"} if loop else {"if", "then"}
@@ -191,6 +214,10 @@ def describe_steps(steps, issues, indent=""):
     lines = []
     for index, step in enumerate(steps, 1):
         prefix = f"{indent}{index}. "
+        if 'skill' in step:
+            lines.append(prefix+SKILLS[step['skill']]['title'])
+            lines.extend(f"{indent}   {key}: {value}" for key,value in step['args'].items())
+            continue
         if "repeat" in step:
             issues.add("循环及现场条件仅供文本预演。")
             child_indent = indent + "   "
@@ -227,7 +254,7 @@ def describe_steps(steps, issues, indent=""):
         lines.extend(f"{indent}   {field}" for field in parameter_lines(params))
         if action in {"navigate", "check_route"}:
             issues.add("航点和航线尚未通过实机地图验证。")
-        if action not in DIRECT_REQUEST and action not in MOTION_STATES:
+        if action not in DIRECT_REQUEST and action not in MOTION_STATES and action not in {'follow','recon','stop_follow'}:
             issues.add(f"「{label}」未接入此控制台的自动执行。")
     return lines
 
@@ -241,29 +268,55 @@ def direct_action_hint(steps, text):
     return action if verb and verb.fullmatch(spoken) else None
 
 
+def filter_model_steps(steps, requested, discarded, depth=MAX_CONDITION_DEPTH, path="steps", numeric_params=True, only_stop=False):
+    accepted = []
+    for index, original in enumerate(steps):
+        location = f"{path}[{index}]"
+        step = dict(original) if isinstance(original, dict) else original
+        if isinstance(step, dict) and depth > 0:
+            for branch in ("repeat", "then", "else", "on_exhausted"):
+                if isinstance(step.get(branch), list):
+                    step[branch] = filter_model_steps(step[branch], requested, discarded, depth - 1,
+                                                     location + "." + branch, numeric_params, only_stop)
+        reason = None
+        if not valid_steps([step], depth):
+            reason = "动作、技能或参数格式无效"
+        elif step.get("action") in PHASE_REQUESTS and step["action"] not in requested:
+            reason = "原话未要求此动作"
+        elif only_stop and not (step.get('skill')=='visual_stop'
+                                or step.get('skill')=='person_detect' and step['args'].get('enabled') is False
+                                or step.get('action')=='stop_follow'):
+            reason = "停止视觉任务口令不得执行其他动作"
+        elif not numeric_params and any(type(value) in (int,float) for value in step.get('params',{}).values()):
+            reason = "原话没有明确数值，丢弃模型补造参数的动作"
+        if reason:
+            discarded.append({"path": location, "step": original, "reason": reason})
+        else:
+            accepted.append(step)
+    return accepted
+
+
 def render_plan(raw, text):
     try:
         plan = json.loads(raw, object_pairs_hook=unique_object)
     except (TypeError, ValueError):
         plan = None
-    if not isinstance(plan, dict) or plan.keys() != {"steps"} or not valid_steps(plan["steps"]):
+    if (not isinstance(plan, dict) or plan.keys() != {"steps"}
+            or not isinstance(plan["steps"], list) or len(plan["steps"]) > MAX_STEPS):
         return {
             "plan": None, "mode": "preview", "command": "模型返回的结构化计划无效。",
             "analysis": "计划必须包含 steps 数组及符合 Schema 的节点。", "direct_action": None, "retry": True,
         }
-    steps = plan["steps"]
-    actual_phases = set(flight_phases(steps))
     requested_phases = {action for action in PHASE_REQUESTS if requested_flight_phase(action, text)}
-    added = sorted(actual_phases - requested_phases)
-    if added:
-        names = "、".join(ACTION_LABELS[action] for action in added)
-        return {
-            "plan": None, "mode": "preview", "command": "模型添加了原话未要求的起降动作。",
-            "analysis": f"原话没有正面要求「{names}」。重新规划本次任务，删除这些起降动作，保留用户要求的路径和参数。",
-            "direct_action": None, "retry": True,
-        }
+    discarded = []
+    steps = filter_model_steps(plan["steps"], requested_phases, discarded,
+                              numeric_params=has_explicit_number(text), only_stop=stop_only_request(text))
+    plan = {"steps": steps}
+    dropped = {"discarded_steps": discarded} if discarded else {}
+    note = f"已丢弃 {len(discarded)} 个无效动作，未加入执行队列。" if discarded else ""
+    actual_phases = set(flight_phases(steps))
     missing = sorted(requested_phases - actual_phases)
-    if missing:
+    if missing and not discarded:
         names = "、".join(ACTION_LABELS[action] for action in missing)
         return {
             "plan": None, "mode": "preview", "command": "模型遗漏了原话明确要求的起降动作。",
@@ -273,7 +326,7 @@ def render_plan(raw, text):
     if not steps:
         return {
             "plan": plan, "mode": "preview", "command": "没有识别到任务动作。",
-            "analysis": "", "direct_action": None,
+            "analysis": note, "direct_action": None, **dropped,
         }
     issues = set()
     lines = describe_steps(steps, issues)
@@ -281,6 +334,7 @@ def render_plan(raw, text):
         "plan": plan,
         "mode": "conditional_preview" if any("if" in step or "repeat" in step for step in steps) else "preview",
         "command": "\n".join(lines),
-        "analysis": " ".join(sorted(issues)),
+        "analysis": " ".join(filter(None, (note, *sorted(issues)))),
         "direct_action": direct_action_hint(steps, text),
+        **dropped,
     }

@@ -14,6 +14,8 @@ ALLOWED = {'/api/m400/flight/plan', '/api/m400/flight/execute', '/api/m400/fligh
            '/api/m4e/bench/stop', '/api/m4e/plan', '/api/plan',
            '/api/m400/record/start', '/api/m400/record/stop', '/api/m400/record/poll'}
 ALLOWED.add('/api/m400/record/upload')
+ALLOWED.update({'/api/m400/vision/detect','/api/m400/vision/ping','/api/m400/vision/stop'})
+ALLOWED.update({'/api/m400/vision/simulator/ping','/api/m400/vision/simulator/stop'})
 
 
 class RadioRequests:
@@ -62,7 +64,7 @@ class RadioRequests:
         with self.lock:
             now = monotonic()
             self.jobs = {k:v for k,v in self.jobs.items()
-                         if now - v[3] < (5 if v[4] == '/api/m400/record/poll' or
+                         if now - v[3] < (5 if v[4] in {'/api/m400/record/poll','/api/m400/vision/ping','/api/m400/vision/simulator/ping'} or
                             v[4] == '/api/m400/record/upload' and json.loads(v[1])[1].get('op') == 'chunk'
                             else 600) or not v[2].done()}
             entry = self.jobs.get(key)

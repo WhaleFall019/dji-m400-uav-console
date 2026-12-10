@@ -3,8 +3,17 @@
 #include <chrono>
 #include <mutex>
 #include <string>
+#include <cmath>
+#include "vehicle/VehicleTypes.h"
 
 namespace maicro {
+inline VelocityVector FixedMotionVelocity(double north,double east,double up) {
+  VelocityVector out;
+  const double horizontal=std::hypot(north,east);
+  if (horizontal>0.35) {out.x=north/horizontal*2.0;out.y=east/horizontal*2.0;}
+  out.z=std::abs(up)>0.25?std::copysign(1.0,up):0;
+  return out;
+}
 class FlightController;
 class TaskWorker;
 class VehicleBase;
@@ -28,6 +37,8 @@ private:
     Phase phase = Phase::ABORTED;
     const char *reason = "no_goal";
     bool cancel = false;
+    bool measured = false;
+    double altitude = 0, targetAltitude = 0, horizontalError = 0, verticalError = 0;
   };
 
   bool Active() const;

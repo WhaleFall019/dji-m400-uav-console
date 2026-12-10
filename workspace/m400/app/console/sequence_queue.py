@@ -8,16 +8,27 @@ import subprocess
 class SequenceQueue:
     def __init__(self):
         self.lock = Lock()
-        self.value = {'steps':[], 'index':0, 'active':False, 'failed':False}
+        self.value = {'steps':[], 'index':0, 'active':False, 'failed':False, 'stage':None}
 
     def set(self, plan, active=False):
         with self.lock:
-            self.value = {'steps':deepcopy(plan['steps']), 'index':0, 'active':active, 'failed':False}
+            self.value = {'steps':deepcopy(plan['steps']), 'index':0, 'active':active, 'failed':False, 'stage':None}
 
     def advance(self, index):
         with self.lock:
             if self.value['active'] and self.value['index'] == index:
                 self.value['index'] += 1
+                self.value['stage'] = None
+
+    def stage(self, index, stage):
+        if stage not in ('taking_off','target_height'):
+            return
+        with self.lock:
+            if self.value['active'] and self.value['index'] == index:
+                self.value['stage'] = stage
+
+    def clear(self):
+        self.set({'steps': []})
 
     def finish(self, success):
         with self.lock:
@@ -36,6 +47,12 @@ def collect_sequence(process, payload, queue, timeout):
                 try:
                     queue.advance(int(line.split()[1]))
                 except ValueError:
+                    pass
+            elif line.startswith('BASIC_STAGE '):
+                try:
+                    event = json.loads(line[len('BASIC_STAGE '):])
+                    queue.stage(event['index'], event['stage'])
+                except (ValueError, KeyError, TypeError):
                     pass
             else:
                 errors.append(line)

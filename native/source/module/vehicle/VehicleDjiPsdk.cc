@@ -45,8 +45,12 @@ VoiceTopic<T_DjiFcSubscriptionDisplaymode> voiceMode;
 VoiceTopic<T_DjiFcSubscriptionPositionFused> voicePosition;
 VoiceTopic<T_DjiFcSubscriptionAltitudeFused> voiceAltitude;
 VoiceTopic<T_DjiFcSubscriptionQuaternion> voiceAttitude;
+VoiceTopic<T_DjiFcSubscriptionGimbalAngles> visualGimbal;
 uint32_t voiceLandings = 0;
 std::atomic<uint32_t> voiceControlLosses{0};
+std::mutex authorityMutex;
+std::atomic<int> observedOwner{-1};
+uint64_t authoritySequence=0;
 
 template <class T>
 bool StoreVoiceTopic(VoiceTopic<T> &slot, const uint8_t *data, uint16_t bytes,
@@ -267,6 +271,8 @@ int64_t VehicleDjiPsdk::SetGimbalMode(E_MaicroMountPosition pos,
  * 飞行控制
  *******************************************************/
 int64_t VehicleDjiPsdk::StartFlightControl(void) {
+  uint64_t before;
+  { std::lock_guard<std::mutex> lock(authorityMutex); before=authoritySequence; }
   T_DjiReturnCode returnCode =
       DjiFlightController_ObtainJoystickCtrlAuthority();
   lastFlightControlError_ = returnCode;
@@ -275,8 +281,21 @@ int64_t VehicleDjiPsdk::StartFlightControl(void) {
                  returnCode);
     return static_cast<int64_t>(returnCode);
   }
+  { std::lock_guard<std::mutex> lock(authorityMutex);
+    if (authoritySequence==before) observedOwner=-1;
+  }
   MAICRO_INFO("Obtain joystick authority success");
   return 0;
+}
+
+FlightControlOwner VehicleDjiPsdk::ControlOwnerSnapshot() const {
+  switch (observedOwner.load()) {
+    case DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_RC:return FlightControlOwner::RC;
+    case DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_MSDK:return FlightControlOwner::MSDK;
+    case DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_INTERNAL:return FlightControlOwner::INTERNAL;
+    case DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_OSDK:return FlightControlOwner::PSDK;
+    default:return FlightControlOwner::UNKNOWN;
+  }
 }
 
 int64_t VehicleDjiPsdk::StopFlightControl(void) {
@@ -519,6 +538,13 @@ int64_t VehicleDjiPsdk::QueryGimbalAngles(S_MaicroGimbalAngles &angles) {
   return 0;
 }
 
+int64_t VehicleDjiPsdk::QueryTrackGimbalAngles(S_MaicroGimbalAngles &angles) {
+  std::lock_guard<std::mutex> lock(voiceTelemetryMutex);
+  if (!visualGimbal.Fresh(VoiceClock::now())) return -1;
+  angles.pitch=visualGimbal.data.x; angles.roll=visualGimbal.data.y; angles.yaw=visualGimbal.data.z;
+  return std::isfinite(angles.pitch)&&std::isfinite(angles.roll)&&std::isfinite(angles.yaw)?0:-1;
+}
+
 int64_t VehicleDjiPsdk::QueryDroneYaw(float32_t &yawDeg) {
   // 四元数转欧拉角取 z 分量, 公式同 PSDK 官方 sample
   T_DjiFcSubscriptionQuaternion quat;
@@ -740,7 +766,8 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
        DJI_DATA_SUBSCRIPTION_TOPIC_1_HZ, "altitude of home point", true},
       // 云台角度话题只支持 50Hz
       {DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES,
-       DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, "gimbal angles", false},
+       DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, "gimbal angles", false,
+       OnVoiceTopic<T_DjiFcSubscriptionGimbalAngles, &visualGimbal>},
       // 机头航向(四元数), 方向平移按键计算目标点用; 订阅失败时按键会提示重试
       {DJI_FC_SUBSCRIPTION_TOPIC_QUATERNION, DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ,
        "quaternion", false,
@@ -781,6 +808,9 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
 T_DjiReturnCode
 VehicleDjiPsdk::FlightControlJoystickCtrlAuthSwitchEventCallback(
     T_DjiFlightControllerJoystickCtrlAuthorityEventInfo eventData) {
+  { std::lock_guard<std::mutex> lock(authorityMutex);
+    observedOwner=static_cast<int>(eventData.curJoystickCtrlAuthority); ++authoritySequence;
+  }
   if (eventData.curJoystickCtrlAuthority !=
       DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_OSDK) {
     voiceControlLosses.fetch_add(1);

@@ -131,6 +131,7 @@ const char *FlightController::RequestVoiceFlight(FlightCmd cmd,
 
   const auto generation = voiceGeneration_ + 1;
   if (latest) {
+    follow_.Cancel();
     if (benchPulse_ == BenchPulseState::QUEUED) {
       benchPulse_ = BenchPulseState::CANCELLED;
     }

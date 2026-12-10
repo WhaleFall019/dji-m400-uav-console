@@ -116,15 +116,17 @@ class FlightTransportTests(unittest.TestCase):
         controller.queue.assert_called_once_with('confirm_landing')
         self.assertEqual(landing.snapshot()['phase'], 'landed')
 
-    def test_missing_distance_remains_visible_and_cannot_execute(self):
+    def test_missing_parameters_are_discarded_and_complete_actions_remain(self):
         plan = {'steps':[{'action':'relative_move','params':{'direction':'forward','distance_m':10}},
                          {'action':'rotate','params':{'direction':'right'}},
                          {'action':'relative_move','params':{'direction':'forward'}}]}
         result = render_plan(json.dumps(plan), '向前飞行10m然后向右转然后向前飞行')
         self.assertEqual(result['plan'], plan)
-        plans = FlightPlans(Mock(), Mock(), '/unused')
-        with self.assertRaises(SimulationError):
-            plans.prepare(plan)
+        plans = FlightPlans(Mock(return_value={'flight_state':'air'}), Mock(), '/unused')
+        prepared = plans.prepare(plan)
+        self.assertEqual(prepared['plan']['steps'], plan['steps'][:1])
+        self.assertEqual(len(prepared['discarded_steps']), 2)
+        self.assertEqual(plans.queue.snapshot()['steps'], plan['steps'][:1])
 
     def test_queue_progress_follows_executor_completions(self):
         queue = SequenceQueue()

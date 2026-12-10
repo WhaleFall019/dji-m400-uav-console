@@ -8,9 +8,10 @@ from threading import Lock
 from time import monotonic
 
 from ros_bridge.psdk_client import BridgeError
-from ros_bridge.simulator_client import SimulationError, validate_plan
+from ros_bridge.simulator_client import SimulationError
 from ros_bridge.simulator_guard import simulator_state
 from .sequence_queue import SequenceQueue, collect_sequence
+from .plan_filter import NoExecutableActions, filter_basic_plan
 
 
 class Simulator:
@@ -34,10 +35,15 @@ class Simulator:
             return {**result, 'executing': self.active, 'queue':self.queue.snapshot()}
 
     def prepare(self, plan):
-        validate_plan(plan)
+        if not self.active:
+            self.queue.clear()
+        state = simulator_state()
+        flying = state.get('state', {}).get('flying')
+        plan, discarded = filter_basic_plan(plan, 'air' if flying is True else 'ground' if flying is False else None)
+        if not plan['steps']:
+            raise NoExecutableActions(discarded)
         if not self.active:
             self.queue.set(plan)
-        state = simulator_state()
         now = monotonic()
         key = token_urlsafe(18)
         with self.lock:
@@ -45,7 +51,7 @@ class Simulator:
             if len(self.pending) >= 32:
                 self.pending.pop(next(iter(self.pending)))
             self.pending[key] = (deepcopy(plan), state['session_id'], now + 90)
-        return {'plan_id': key, 'plan': plan, 'simulation': True, 'label': '执行仿真'}
+        return {'plan_id': key, 'plan': plan, 'simulation': True, 'label': '执行仿真', 'discarded_steps': discarded}
 
     def execute(self, request):
         if request.get('mode') != 'simulation' or request.get('confirmed') is not True:
@@ -60,6 +66,7 @@ class Simulator:
             if entry is None or entry[2] <= monotonic():
                 raise SimulationError('仿真计划已使用或过期，请重新生成。')
             self.active, self.cancelled = True, False
+        succeeded = False
         try:
             plan, session_id, _ = entry
             simulator_state(session_id)
@@ -85,9 +92,10 @@ class Simulator:
             if result.get('succeeded') is not True or result.get('completed') != plan['steps']:
                 raise SimulationError('仿真动作回执与提交计划不一致。')
             self.queue.finish(True)
+            succeeded = True
             return result
         finally:
-            if self.queue.snapshot()['active']:
+            if not succeeded:
                 self.queue.finish(False)
             with self.lock:
                 self.process, self.active = None, False

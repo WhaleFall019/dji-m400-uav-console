@@ -76,6 +76,8 @@ const char *FlightController::CmdName(FlightCmd cmd) {
       return "BASIC_TAKEOFF";
     case FlightCmd::SIMULATION_TAKEOFF:
       return "SIMULATION_TAKEOFF";
+    case FlightCmd::VISUAL_FOLLOW:
+      return "VISUAL_FOLLOW";
     default:
       return "NONE";
   }
@@ -101,10 +103,14 @@ int64_t FlightController::Init(VehicleBase *vehicle, const S_FlightConf &conf) {
   return 0;
 }
 
-void FlightController::DeInit(void) { worker_.Stop(); }
+void FlightController::DeInit(void) {
+  follow_.Cancel();worker_.Stop();followBusy_=false;
+  follow_.Configure(nullptr,nullptr);follow_.SetEvent({});
+}
 
 void FlightController::PostCmd(FlightCmd cmd) {
   std::lock_guard<std::mutex> lock(voiceMutex_);
+  follow_.Cancel();
   ++voiceGeneration_;
   if (voiceStatus_.stage != VoiceFlightStage::IDLE &&
       voiceStatus_.stage != VoiceFlightStage::COMPLETE &&
@@ -149,7 +155,12 @@ void FlightController::Execute(int cmd) {
   }
   MAICRO_INFO("flight cmd %s start", CmdName((FlightCmd)cmd));
   const auto flightCmd = static_cast<FlightCmd>(cmd);
+  if (flightCmd!=FlightCmd::VISUAL_FOLLOW) followBusy_=false;
   rosFlightInterrupted_ = false;
+  if (flightCmd==FlightCmd::VISUAL_FOLLOW) {
+    follow_.Run(); followBusy_=false;
+    return;
+  }
   if (flightCmd == FlightCmd::BASIC_TAKEOFF) {
     ExecuteSimulationTakeoff(false);
     return;
@@ -321,7 +332,10 @@ bool FlightController::DoTakeoff(bool *controlObtained, bool climbToTargetHeight
       MAICRO_WARN("takeoff climb skipped: velocity control unavailable");
     }
   }
-  Notify("起飞完成, 相对高度 %.1f m", height);
+  if (vehicle_->QueryDroneRelativeHeight(height)==0 && std::isfinite(height))
+    Notify("自动起飞完成, 相对高度 %.1f m", height);
+  else
+    Notify("自动起飞完成, 相对高度暂不可读");
   return true;
 }
 

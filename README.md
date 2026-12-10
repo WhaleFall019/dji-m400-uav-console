@@ -1,30 +1,53 @@
-# DJI M400 妙算部署快照
+# DJI M400 UAV 控制台与妙算部署备份
 
-本仓库当前主分支以 **妙算 192.168.77.2 上实际部署的文件**为来源。采集时间为 2026-12-10 09:28（北京时间）。设备源码在妙算上直接打包、记录哈希，Mac 仅用于传输和上传，没有用 Mac 工作区源码替代设备文件。
+本版本记录妙算上实际运行的程序，以及配套的遥控器、Mac 仿真桥接源码。机载产品源码从 **192.168.77.2 实际部署目录和机载构建目录直接采集**，205 个文件逐一核对 SHA-256。遥控器和 Mac 工具单独注明来源。
 
 | 路径 | 来源与用途 |
-|---|---|
-| `workspace/m400/app/` | 当前 M400 控制台前后端、任务规划器、语音与 PSDK/ROS 桥接 |
-| `workspace/m400/start.sh`、`listen_mic3.py` | 妙算上的启动与麦克风入口 |
-| `workspace/m400/ros2_stage1/` | 设备上的 ROS 2 工程源码、脚本和检查文件 |
-| `workspace/m4e/app/`、`workspace/m4e-console/app/` | 设备上保留的共享应用与控制台文件；M400 使用其中部分模型和运行库 |
-| `native/source/` | 妙算 `.restore-flight-build-20261207/source` 中的原生控制程序源码 |
-| `native/runtime/` | `/open_app/m3_widget_gimbal_v2` 的启动脚本、控件与脱敏配置 |
-| `provenance/device-files.json` | 每个设备文件的原始路径、哈希、模式、链接目标和脱敏记录 |
-| `release/` | 为本次备份生成的附件清单与校验值，不是设备业务源码 |
+| --- | --- |
+| `workspace/m400/app/` | 妙算当前控制台、Qwen 规划、语音、技能及 PSDK/ROS 桥接；test_*.py 为配套回归测试源码 |
+| `native/source/` | 妙算 .follow-recon-20261210/source 中的原生程序及测试源码，使用 PSDK 3.17.0 编译 |
+| `clients/android/` | Mac 编译的 DJI RC PLUS 2 UAV 控制台源码，0.8.6（18）；不含 SDK App Key 或签名私钥 |
+| `clients/mac/` | Mac Assistant 2 状态桥、SSH 转发修复及 LaunchAgent 安装工具 |
+| `provenance/current-deployment-files.json` | 当前 205 个设备源码文件的采集路径、时间和哈希 |
+| `provenance/device-files.json` | 09:28 的原始 360 文件基线，不代表当前目录的全部哈希 |
+| `native/runtime/`、`workspace/m4e*/` | 原始启动和共享应用备份，保留其来源记录 |
+| `docs/` | 人员任务、起飞问题及验证记录 |
 
-## 模型和可执行文件
+## 当前功能
 
-见 [Release v2026.12.10-manifold](https://github.com/WhaleFall019/dji-m400-uav-console/releases/tag/v2026.12.10-manifold)。附件包含妙算的 Qwen 模型、Paraformer 模型、当前 PSDK 可执行文件，以及在妙算生成的源码压缩包。
+- 语音经 Paraformer 转写、Qwen 输出 JSON，再由执行端校验。非法或无法执行的动作直接丢弃，不进入待执行队列。
+- 人员识别默认关闭，通过模型技能调用开启；停止后清除编号、框并停止识别。跟踪、定向侦察复用同一 PSDK 进程和任务线程。
+- 遥控器固定前向 FPV，关闭自动多方向视觉辅助；识别框直接使用机载元数据更新。前向锁定失效时停止正在跟踪的视觉任务。
+- 起飞目标高度判定统一使用带新鲜度的融合高度，纯升降不追逐 GPS 水平漂移。水平 2m/s、升降 1m/s，到达容差内停止，没有恢复接近目标的比例减速。
+- 仿真使用真实 FPV 和 Assistant 2 的有效会话。会话丢失时停止虚拟动作，关闭识别不依赖仿真仍在线。
 
-另保留既有 `M400UavConsole-0.6.3-json.apk` 遥控器备份。它由 Mac 编译，2026-12-09 已在 DJI RC PLUS 2 安装并验证正常任务显示 JSON；它不是从妙算提取的文件。遥控器 Android 源码没有混入本次设备源码快照。
+上游视觉模块来源及原始哈希见 [native/source/upstream-vision.json](native/source/upstream-vision.json)。
 
-下载附件后，可在同一目录运行 `shasum -a 256 -c SHA256SUMS` 核对完整性。附件的来源、大小和 SHA-256 见 [release/assets.json](release/assets.json)。
+## 构建和验证
 
-## 使用边界
+原生构建需显式指定 DJI PSDK 3.17.0：
 
-这是部署文件备份，不是可直接刷写的系统镜像。模型与原生可执行文件保存在 Release；原始软链接保持不变，因此模型和被排除的运行库尚未恢复时，部分链接不会解析。Docker 镜像、完整 ROS/CUDA/llama 运行环境、IPC 状态、缓存、录音、飞行日志、保存的任务和历史构建不在本次备份范围内。
+```sh
+cmake -S native/source -B build/native -DPSDK_ROOT=/path/to/Payload-SDK-3.17.0 -DUAV_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native -j4
+build/native/uav_visual_test
+```
 
-两份 `m3_gimbal.cfg` 的应用账号、ID、密钥、许可证和序列号已脱敏，不能直接使用 `<REDACTED>` 连接设备。清单同时记录原文件与发布文件的哈希，其余文件逐个按设备哈希验证。原生源码来自设备上既存的构建目录，本次没有重新编译或执行飞行任务。
+Python 检查：
 
-此提交替换了此前混入 Mac 工作区文件的主分支内容；旧提交仅保留在 Git 历史中，不应当作这次妙算部署快照。
+```sh
+cd workspace/m400/app
+python3 -m unittest skills.test_simulation skills.test_runtime console.test_vision_control planner.test_compact_plan console.test_flight_transport console.test_simulator console.test_plan_filter console.test_radio_recording console.test_takeoff_height -q
+```
+
+79 项 Python 检查和原生假飞机测试通过，包括 GPS 高度、位置漂移时的升降完成判定。测试 SDK 包装只用于测试二进制，生产程序不包含该包装。修复后尚未执行真实起飞验证。
+
+Android 构建需 JDK 17、Gradle 8.10.2、Android SDK 35 和 DJI MSDK 5.20.1。设置本机 clients/android/local.properties 的 SDK 路径及 MSDK_APP_KEY，或通过环境变量提供密钥，再运行 `gradle -p clients/android assembleDebug`。默认嵌入 workspace/m400/app/console/m4e.html，也可用 UAV_CONSOLE_HTML 指定文件。签名私钥自行提供。
+
+Mac 工具从使用者本机安装的 DJI Assistant 2 读取接口所需数据，不包含应用内协议密钥；运行 `python3 clients/mac/install_simulator_services.py` 安装用户级服务。SSH 登录由使用者完成，不保存密码。
+
+## 模型与部署附件
+
+模型权重和完整运行库不放入 Git。原有 Qwen、Paraformer、原始设备快照及 APK 保留在 [v2026.12.10-manifold](https://github.com/WhaleFall019/dji-m400-uav-console/releases/tag/v2026.12.10-manifold)，本次不会删除这些附件。当前设备源码压缩包、原生可执行文件和 APK 随新版本 Release 保存，附 SHA-256 清单。
+
+这是源码与部署文件备份，不是可直接刷写的系统镜像。账号配置保持脱敏；Docker 镜像、完整 ROS/CUDA/llama 环境、IPC 状态、缓存、录音、飞行日志和私钥不在备份中。

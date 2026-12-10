@@ -23,6 +23,8 @@ def validate_plan(plan):
         if not isinstance(step, dict) or not step.keys() <= {'action', 'params'}:
             raise SimulationError('基础执行暂不支持条件、循环、地点或视觉目标。')
         action, params = step.get('action'), step.get('params')
+        if not isinstance(action, str):
+            raise SimulationError('动作名必须是已注册的字符串。')
         if action in ('land', 'return_home') and params is None:
             continue
         if action == 'takeoff' and params is None:
@@ -175,6 +177,7 @@ class SimulationRunner:
                 if native.get('flight_state') != 'ground':
                     raise SimulationError(self.aircraft + '需要在地面才能起飞。')
                 origin = self.guard()['state']['height_m']
+                print('BASIC_STAGE ' + json.dumps({'index':index,'stage':'taking_off'}), file=sys.stderr, flush=True)
                 reply = self.trigger(action)
                 request_id = reply.get('request_id')
                 if type(request_id) is not int or request_id <= 0:
@@ -182,6 +185,7 @@ class SimulationRunner:
                 state = self.wait_for_state('air', request_id)
                 target = step.get('params', {}).get('target_height_m')
                 if target is not None:
+                    print('BASIC_STAGE ' + json.dumps({'index':index,'stage':'target_height'}), file=sys.stderr, flush=True)
                     for _ in range(5):
                         delta = origin + target - state['height_m']
                         if abs(delta) < 0.5:

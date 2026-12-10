@@ -1,5 +1,6 @@
 #include "RosFlightBridge.h"
 #include "RosBridgeSocket.h"
+#include "vision/VisionConsole.h"
 
 #include <cstdio>
 #include <cmath>
@@ -31,9 +32,9 @@ std::string Rejected(const char *reason) {
 }  // namespace
 
 RosFlightBridge::RosFlightBridge(FlightController &flight, VehicleBase &vehicle,
-                                 bool readOnly, bool allowRootPeer)
+                                 bool readOnly, bool allowRootPeer, VisionConsole *vision)
     : flight_(flight), vehicle_(vehicle), readOnly_(readOnly),
-      allowRootPeer_(allowRootPeer) {}
+      allowRootPeer_(allowRootPeer), vision_(vision) {}
 
 RosFlightBridge::~RosFlightBridge() {
   running_ = false;
@@ -81,6 +82,9 @@ void RosFlightBridge::HandleClient(int client) {
 }
 
 std::string RosFlightBridge::Respond(const std::string &request) {
+  if (request.compare(0,7,"VISION_")==0) {
+    return vision_ ? vision_->Request(request,readOnly_) : "{\"supported\":false,\"reason\":\"vision_unavailable\"}\n";
+  }
   if (request == "BASIC_TAKEOFF") {
     if (readOnly_) return Rejected("read_only");
     const auto id = flight_.PostSimulationTakeoff(false);
@@ -121,6 +125,9 @@ std::string RosFlightBridge::Respond(const std::string &request) {
         << ",\"bench_state\":\"" << flight_.GetBenchPulseState() << "\""
         << ",\"control_loss_count\":" << vehicle_.VoiceControlLossCount();
     if (fresh) {
+      if (std::isfinite(telemetry.altitude)) {
+        out << ",\"altitude_fused_m\":" << telemetry.altitude;
+      }
       float32_t height = 0;
       if (vehicle_.QueryDroneHeightFusion(height) == 0 && std::isfinite(height)) {
         out << ",\"height_fusion_m\":" << height;

@@ -9,8 +9,9 @@ from threading import Lock
 from time import monotonic
 
 from ros_bridge.psdk_client import LocalController
-from ros_bridge.simulator_client import SimulationError, validate_plan
+from ros_bridge.simulator_client import SimulationError
 from .sequence_queue import SequenceQueue, collect_sequence
+from .plan_filter import NoExecutableActions, filter_basic_plan
 
 
 class FlightPlans:
@@ -29,15 +30,21 @@ class FlightPlans:
         self.queue = SequenceQueue()
 
     def altitude(self):
-        packet = LocalController('/workspace/m400/app/control-ipc/psdk.sock.data')._request(
-            b'TELEMETRY\n', max_reply=4096)
-        values = packet.get('fused', {}).get('v', [])
-        if len(values) != 4 or type(values[2]) not in (int, float) or not math.isfinite(values[2]):
-            raise SimulationError('飞控高度遥测尚未就绪。')
-        return values[2]
+        state = LocalController('/workspace/m400/app/control-ipc/psdk.sock').vehicle_state()
+        height = state.get('altitude_fused_m')
+        if (state.get('telemetry_ready') is not True or type(height) not in (int,float)
+                or not math.isfinite(height)):
+            raise SimulationError('飞控融合高度遥测尚未就绪。')
+        return height
 
     def prepare(self, plan):
-        steps = validate_plan(plan)
+        if not self.active:
+            self.queue.clear()
+        state = self.status()
+        plan, discarded = filter_basic_plan(plan, state.get('flight_state'))
+        steps = plan['steps']
+        if not steps:
+            raise NoExecutableActions(discarded)
         if not self.active:
             self.queue.set(plan)
         first = next((s['action'] for s in steps if s['action'] != 'wait'), 'wait')
@@ -49,6 +56,7 @@ class FlightPlans:
             key = token_urlsafe(18)
             self.pending[key] = deepcopy(plan), now + 90
         return {'plan_id': key, 'plan': plan, 'flight': True, 'label': '执行实机计划',
+                'discarded_steps': discarded,
                 'required_state': 'ground' if first == 'takeoff' else 'air' if first != 'wait' else None}
 
     def execute(self, request):
@@ -65,6 +73,7 @@ class FlightPlans:
                 raise SimulationError('计划已使用或过期，请重新生成。')
             self.active, self.cancelled = True, False
             self.current_id = key
+        succeeded = False
         try:
             if self.simulator.status().get('ready'):
                 raise SimulationError('DJI Assistant 2 仿真仍在运行，请结束仿真后执行实机任务。')
@@ -105,11 +114,12 @@ class FlightPlans:
             if result.get('succeeded') is not True or result.get('completed') != plan['steps']:
                 raise SimulationError('实机执行回执与提交计划不一致。')
             self.queue.finish(True)
+            succeeded = True
             return result
         except subprocess.TimeoutExpired:
             raise SimulationError('实机计划执行超时，后续动作已停止。')
         finally:
-            if self.queue.snapshot()['active']:
+            if not succeeded:
                 self.queue.finish(False)
             with self.lock:
                 self.process, self.active = None, False

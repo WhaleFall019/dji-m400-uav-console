@@ -39,6 +39,11 @@ class LocalController:
     def status(self):
         return self._request(b"STATUS\n")
 
+    def vision(self, command="STATUS"):
+        if not isinstance(command,str) or not command or '\r' in command or '\n' in command or len(command)>150:
+            raise BridgeError('视觉任务指令无效。')
+        return self._request(('VISION_'+command+'\n').encode('ascii'),timeout=0.8,max_reply=16384)
+
     def vehicle_state(self):
         return self._request(b"VEHICLE_STATE\n", timeout=0.5)
 

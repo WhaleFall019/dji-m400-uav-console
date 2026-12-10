@@ -9,11 +9,12 @@
 #include "vehicle/VehicleBase.h"
 
 namespace maicro {
+class VisionConsole;
 
 class RosFlightBridge {
  public:
   RosFlightBridge(FlightController &flight, VehicleBase &vehicle, bool readOnly,
-                  bool allowRootPeer = false);
+                  bool allowRootPeer = false, VisionConsole *vision = nullptr);
   ~RosFlightBridge();
 
   bool Start(const char *path);
@@ -27,6 +28,7 @@ class RosFlightBridge {
   VehicleBase &vehicle_;
   bool readOnly_;
   bool allowRootPeer_;
+  VisionConsole *vision_;
   std::string path_;
   std::atomic<bool> running_{false};
   std::thread thread_;

@@ -4,6 +4,7 @@
 
 #include "MaicroLogger.inl"
 #include "mop/RosFlightBridge.h"
+#include "vision/VisionConsole.h"
 
 namespace maicro {
 PipelineM3Gimbal::PipelineM3Gimbal(const std::string &cfgPath)
@@ -46,11 +47,12 @@ int64_t PipelineM3Gimbal::Init(void) {
   }
 
   const char *socketPath = std::getenv("M4E_ROS_BRIDGE_SOCKET");
+  vision_ = new VisionConsole(*flight_,vehicle_->QueryGimbalMountPos());
   if (socketPath && *socketPath) {
     const char *mode = std::getenv("M4E_ROS_BRIDGE_READ_ONLY");
     const char *allowRoot = std::getenv("M4E_ROS_BRIDGE_ALLOW_ROOT");
     rosBridge_ = new RosFlightBridge(*flight_, *vehicle_, mode && std::string(mode) == "1",
-                                     allowRoot && std::string(allowRoot) == "1");
+                                     allowRoot && std::string(allowRoot) == "1", vision_);
     if (!rosBridge_->Start(socketPath)) {
       MAICRO_ERROR("start local ROS flight bridge failed at %s", socketPath);
       delete rosBridge_;
@@ -66,6 +68,7 @@ int64_t PipelineM3Gimbal::Init(void) {
 void PipelineM3Gimbal::DeInit(void) {
   delete rosBridge_;
   rosBridge_ = nullptr;
+  if (vision_) vision_->Stop();
   // 释放顺序: 先切断命令来源(控件/MOP 线程), 再释放被它们引用的
   // flight_/gimbal_, 否则这些线程可能在对象已 delete 后仍调用 PostCmd
   // (悬空指针)
@@ -80,6 +83,8 @@ void PipelineM3Gimbal::DeInit(void) {
   }
   if (flight_) {
     flight_->DeInit();
+    delete vision_;
+    vision_ = nullptr;
     delete flight_;
     flight_ = nullptr;
   }

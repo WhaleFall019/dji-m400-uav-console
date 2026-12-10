@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "device_source_manifest": "provenance/current-deployment-files.json",
+  "native": {
+    "device_path": "/home/dji/m3_widget_gimbal_v2/build/m3_widget_gimbal",
+    "sha256": "d229799ef46a8941d219df918ace23b37c4e1adcb734e78317e251b9705fd21d",
+    "psdk": "3.17.0",
+    "source_origin": "on-device build source"
+  },
+  "android": {
+    "device": "DJI RC PLUS 2",
+    "version": [
+      "versionCode=18 minSdk=28 targetSdk=35",
+      "versionName=0.8.6-forward-height"
+    ],
+    "sha256": "3faf66798008214f07f8976ed8bb19167cc0519b7a95c045869cee61fa5c0b13",
+    "source_origin": "Mac Android build workcopy; separate clients/android directory",
+    "repository_adjustment": "default console HTML path adjusted for repository layout"
+  },
+  "mac": {
+    "source_origin": "Mac integration source",
+    "directory": "clients/mac",
+    "protocol_keys": "read from the locally installed Assistant 2 application at runtime; not included"
+  },
+  "checks": {
+    "python_tests": 79,
+    "native_fake_vehicle_tests": "passed",
+    "forward_view_sdk_ack": "passed",
+    "live_person_box": "passed",
+    "stop_clears_boxes": "passed",
+    "inference_counter_stable_seconds": 4,
+    "real_flight_after_fix": "not tested"
+  },
+  "model_backup": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/tag/v2026.12.10-manifold"
+}

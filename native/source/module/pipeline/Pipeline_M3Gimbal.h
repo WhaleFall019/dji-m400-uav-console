@@ -11,6 +11,7 @@
 
 namespace maicro {
 class RosFlightBridge;
+class VisionConsole;
 
 class PipelineM3Gimbal {
  public:
@@ -50,6 +51,7 @@ class PipelineM3Gimbal {
   WidgetHandler *widget_ = nullptr;
   MopCommandServer *mopCmd_ = nullptr;
   RosFlightBridge *rosBridge_ = nullptr;
+  VisionConsole *vision_ = nullptr;
   // 航迹存储: 被 flight_ 与 mopCmd_ 引用, 故必须在两者之后释放(见 DeInit)
   TrackStore *track_ = nullptr;
 };

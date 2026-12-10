@@ -1,0 +1,2 @@
+sdk.dir=/absolute/path/to/Android/Sdk
+MSDK_APP_KEY=YOUR_DJI_MSDK_APP_KEY

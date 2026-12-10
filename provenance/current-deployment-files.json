@@ -1,0 +1,1034 @@
+{
+  "captured_at": "2026-12-10T07:39:06.979982+00:00",
+  "host": "192.168.77.2",
+  "collection": "read directly from the live deployment and its on-device build source",
+  "files": [
+    {
+      "path": "workspace/m400/app/audio/device_microphone.py",
+      "device_path": "/home/dji/box/workspace/m400/app/audio/device_microphone.py",
+      "sha256": "884f1c4b8a28e28608c082a9ccf2bff87fe74577e93db4f9b854c92acc795cfd"
+    },
+    {
+      "path": "workspace/m400/app/audio/voice_correction.py",
+      "device_path": "/home/dji/box/workspace/m400/app/audio/voice_correction.py",
+      "sha256": "14eb92a9c31cdc036b84c71739dabbb03a14739f8201ae76b06c61b181b4ae28"
+    },
+    {
+      "path": "workspace/m400/app/audio/__init__.py",
+      "device_path": "/home/dji/box/workspace/m400/app/audio/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "workspace/m400/app/audio/mic3_usb_capture.py",
+      "device_path": "/home/dji/box/workspace/m400/app/audio/mic3_usb_capture.py",
+      "sha256": "c5640f433cd00217b7c20a53f84093a07875c22b2b0c04befe515c5f4b692ffd"
+    },
+    {
+      "path": "workspace/m400/app/audio/speech.py",
+      "device_path": "/home/dji/box/workspace/m400/app/audio/speech.py",
+      "sha256": "aabf681399a5d912a3b137913fb6f1f75ee0df00fa630a9f1b98de7969611268"
+    },
+    {
+      "path": "workspace/m400/app/audio/paraformer_cli.py",
+      "device_path": "/home/dji/box/workspace/m400/app/audio/paraformer_cli.py",
+      "sha256": "4aaa5a7497c83c2089feb5f80b83449e8d82eccbce03f003e5d3df6ade970133"
+    },
+    {
+      "path": "workspace/m400/app/audio/config/uav_command_aliases.json",
+      "device_path": "/home/dji/box/workspace/m400/app/audio/config/uav_command_aliases.json",
+      "sha256": "2597ec68855bcf88e85bf30d94a4c60353c78ec8aa6197f9c0693955595376c0"
+    },
+    {
+      "path": "workspace/m400/app/console/gateway.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/gateway.py",
+      "sha256": "53e84f63b028a6dba656b09fe048f824c71e0395a8c15f54184dbfea5b28dab6"
+    },
+    {
+      "path": "workspace/m400/app/console/audio_uploads.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/audio_uploads.py",
+      "sha256": "b497039fff6461c95fe14242d3b41c4bf42b18ce0c5f9044ab32cfda48c852e7"
+    },
+    {
+      "path": "workspace/m400/app/console/motion_plans.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/motion_plans.py",
+      "sha256": "fe3268309403596b48cc6b5dec8de326141b256627d00e516e4b46a042fcb6dc"
+    },
+    {
+      "path": "workspace/m400/app/console/emergency_landing.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/emergency_landing.py",
+      "sha256": "a82d83ca661e1c7eace4cc25c31274846c107a338047bc13e8cb1acda07ed27c"
+    },
+    {
+      "path": "workspace/m400/app/console/vision_control.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/vision_control.py",
+      "sha256": "d07edd18170ed708572c5093a85894e8fd98593177f545d11d241e3354ad1ef3"
+    },
+    {
+      "path": "workspace/m400/app/console/__init__.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "workspace/m400/app/console/sequence_queue.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/sequence_queue.py",
+      "sha256": "8040cd5d714c1dc3fa6b09a2e9fa8a7a9d2211159865066a8325e1aa467d4bd6"
+    },
+    {
+      "path": "workspace/m400/app/console/radio_requests.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/radio_requests.py",
+      "sha256": "c92e9a379c7cc3238d6ea8055d91415f95b9c5cab4795a5f31c6e97333204d85"
+    },
+    {
+      "path": "workspace/m400/app/console/radio_recording.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/radio_recording.py",
+      "sha256": "7f4ba0895dda0b6be1b1764e18945d9d4e161a5b82b5a6f6280087021bd2e413"
+    },
+    {
+      "path": "workspace/m400/app/console/flight_plans.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/flight_plans.py",
+      "sha256": "d8904db778902660a53462a6b8ebda881a2497276e3c725cdd5b9403baa2799d"
+    },
+    {
+      "path": "workspace/m400/app/console/simulator.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/simulator.py",
+      "sha256": "3b08769f697fe2f51c74e33aab7c93f522b437eaeb9af0e7b770965d8da1f830"
+    },
+    {
+      "path": "workspace/m400/app/console/m4e.html",
+      "device_path": "/home/dji/box/workspace/m400/app/console/m4e.html",
+      "sha256": "38a5fb5efc17117b986ec07d4d3f6614a93fe599eb44e473e00a7ca9e42324bb"
+    },
+    {
+      "path": "workspace/m400/app/console/m4e_control.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/m4e_control.py",
+      "sha256": "8b2f098a0a90804d51309708a05605540b72359bf3368777af3db402ac55d1ba"
+    },
+    {
+      "path": "workspace/m400/app/console/plan_filter.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/plan_filter.py",
+      "sha256": "6ab88f0b835c688d93dbb18e0d9d042292537c5fdb9ad94c82fa8fc4c46bc124"
+    },
+    {
+      "path": "workspace/m400/app/console/bench_queue.py",
+      "device_path": "/home/dji/box/workspace/m400/app/console/bench_queue.py",
+      "sha256": "6be509c3d81098a7700ad10bd24928765d3c29d4d40f90e83bdf2e3be6e02503"
+    },
+    {
+      "path": "workspace/m400/app/planner/command_params.py",
+      "device_path": "/home/dji/box/workspace/m400/app/planner/command_params.py",
+      "sha256": "cf2a7f878c2771314ab3bbc1b58ce244c993cca89ba5867bee9fccbca9530166"
+    },
+    {
+      "path": "workspace/m400/app/planner/__init__.py",
+      "device_path": "/home/dji/box/workspace/m400/app/planner/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "workspace/m400/app/planner/compact_plan.py",
+      "device_path": "/home/dji/box/workspace/m400/app/planner/compact_plan.py",
+      "sha256": "e49ee5bc0d42daa4a5505fa806c83336c51e3ce0cdb98befc0ca34a65e044f4a"
+    },
+    {
+      "path": "workspace/m400/app/planner/basic_prompt.py",
+      "device_path": "/home/dji/box/workspace/m400/app/planner/basic_prompt.py",
+      "sha256": "779e20171becd2b7e1d02d3829eca2753e1045871485eb7b0c9379bf1a848dd8"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/motion_client.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/motion_client.py",
+      "sha256": "1af18c958643309a7b7ac505d8d40ed4270550bb5865a2236c48c1dff18c071e"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/simulator_interfaces.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/simulator_interfaces.py",
+      "sha256": "2d22292e7d8cb89f5398c80ef1f1273b84d8e28032fb047478c6312e842c68d4"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/ros2_psdk_interfaces.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/ros2_psdk_interfaces.py",
+      "sha256": "4768c98140a82bcf805659d22c7c48004af0326e0a918b75228c27e7e5c85648"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/ros2_bridge.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/ros2_bridge.py",
+      "sha256": "2c0098c55c3072e14f9f9ae3b8b85200f1d886ba2f93478995cefe6a010a3573"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/simulator_client.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/simulator_client.py",
+      "sha256": "14aafa8bd4554533b290dffe9482254cea525fa31b59e16b7d97f934de67018b"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/__init__.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/json_to_ros2.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/json_to_ros2.py",
+      "sha256": "6b0ee12a54360d8d873748d64c1a7d4509286876895590d72557872054790dae"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/flight_client.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/flight_client.py",
+      "sha256": "d0769e39aa494f97edaabb104e03411f03634152e03b14cd65f8dc3d4063899b"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/vehicle_interfaces.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/vehicle_interfaces.py",
+      "sha256": "2c59ea659ec2b59b8be62d5ba93644aa8e1be90bc0ede0e9cf2db3af53127c6a"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/simulator_guard.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/simulator_guard.py",
+      "sha256": "b1428ebfb24e1921a659fcce0183528d80f52f18e09ad90d75b3488687b4aea0"
+    },
+    {
+      "path": "workspace/m400/app/ros_bridge/psdk_client.py",
+      "device_path": "/home/dji/box/workspace/m400/app/ros_bridge/psdk_client.py",
+      "sha256": "4cef296690aeda02888057f9076cbf8a38c48e553c8de1c82f9bcc1fbfb1dad6"
+    },
+    {
+      "path": "workspace/m400/app/skills/catalog.py",
+      "device_path": "/home/dji/box/workspace/m400/app/skills/catalog.py",
+      "sha256": "e25fed2d4a4443680940ef6b05fbe102779921a60aad71b08be41b05ccf01bfe"
+    },
+    {
+      "path": "workspace/m400/app/skills/__init__.py",
+      "device_path": "/home/dji/box/workspace/m400/app/skills/__init__.py",
+      "sha256": "ebcf96b88c6ee2446241c1d72c58a3a457afcafce7b2ebd88d3a99c184d555e6"
+    },
+    {
+      "path": "workspace/m400/app/skills/runtime.py",
+      "device_path": "/home/dji/box/workspace/m400/app/skills/runtime.py",
+      "sha256": "7effbd3406473ede9f545c5f17a077d740dfb524104a95a92b2fdce8a2a724e4"
+    },
+    {
+      "path": "workspace/m400/app/skills/directional_recon/SKILL.md",
+      "device_path": "/home/dji/box/workspace/m400/app/skills/directional_recon/SKILL.md",
+      "sha256": "51547756c66f2fb0d1d119f3c98c718f766bbe5bb89a704f43cc4101e34d13e1"
+    },
+    {
+      "path": "workspace/m400/app/skills/person_detect/SKILL.md",
+      "device_path": "/home/dji/box/workspace/m400/app/skills/person_detect/SKILL.md",
+      "sha256": "e901340f432c5d0548d8d7e76a7e753f037083be8f2ca549dfe24309096cef62"
+    },
+    {
+      "path": "workspace/m400/app/skills/person_follow/SKILL.md",
+      "device_path": "/home/dji/box/workspace/m400/app/skills/person_follow/SKILL.md",
+      "sha256": "764864b07c886f3bf7630102696b42debba61958969ab9978ed649f2509eebfd"
+    },
+    {
+      "path": "workspace/m400/app/skills/visual_stop/SKILL.md",
+      "device_path": "/home/dji/box/workspace/m400/app/skills/visual_stop/SKILL.md",
+      "sha256": "a42c5c43125c0508bcd42df06a53fa9d8310c290d4abf1e94ea330f92a4e121e"
+    },
+    {
+      "path": "workspace/m400/app/deployment/launch.sh",
+      "device_path": "/home/dji/box/workspace/m400/app/deployment/launch.sh",
+      "sha256": "f04d907307c6d1a62425786fc08c91476f545966a8976328cf5becdb69574726"
+    },
+    {
+      "path": "workspace/m400/app/deployment/ros2-python",
+      "device_path": "/home/dji/box/workspace/m400/app/deployment/ros2-python",
+      "sha256": "2aa093e9067d5f43d17aba112417c46612c6561cc3a008b1f5eb3d1af1925d54"
+    },
+    {
+      "path": "native/source/CMakeLists.txt",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/CMakeLists.txt",
+      "sha256": "7d1385d2aa072d5aa17e5d706ddb50a465fa97d85a1cd014736f36ba4be48c75"
+    },
+    {
+      "path": "native/source/test_trackstore.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/test_trackstore.cc",
+      "sha256": "b9989545e3bdd4294b09851adeedbbe4b14617cf07dbe66136db5348f5abe89c"
+    },
+    {
+      "path": "native/source/upstream-vision.json",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/upstream-vision.json",
+      "sha256": "b51f425e0bfa033cc58ef2574f5a2e692d308388b1a6bc12de396613cf9d1b19"
+    },
+    {
+      "path": "native/source/widget_cfg/widget_config.json",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/widget_cfg/widget_config.json",
+      "sha256": "d269d2f35c5c732e3cec2f7c5471be87e58beb4850b26cf330b7a20080307ec6"
+    },
+    {
+      "path": "native/source/app/m3_widget_gimbal.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/app/m3_widget_gimbal.cc",
+      "sha256": "c34a409a3bfac11f7ca131d516fc2ac707b56e5a644ef3a01b58302c4e380380"
+    },
+    {
+      "path": "native/source/cmake/nvidia_gcc93_toolchain.cmake",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/cmake/nvidia_gcc93_toolchain.cmake",
+      "sha256": "fc4e422211df1b0abd8f5683b73018231734d58f6a105cdd4c8b12274fcec096"
+    },
+    {
+      "path": "native/source/tests/visual_mission_test.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/tests/visual_mission_test.cc",
+      "sha256": "25be812f11e903cdd86089a72bef08030c55df53bfd44f8fc48985a0f4b14de1"
+    },
+    {
+      "path": "native/source/common/version.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/common/version.h",
+      "sha256": "4232f11db91fe621e799e2cdf4515f413d5910920ae37c6cfe4a5d18b333b757"
+    },
+    {
+      "path": "native/source/common/cfg_parser.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/common/cfg_parser.h",
+      "sha256": "ff2e533e57e94d4d9b94d60c3878d64e5e7f16032461650036a0f3262989bdf7"
+    },
+    {
+      "path": "native/source/common/MaicroTypedef.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/common/MaicroTypedef.h",
+      "sha256": "5628ccfce85524be13aeb1e637ef4b181ac530f396bbc535bf3e4fcd4408b7cf"
+    },
+    {
+      "path": "native/source/common/cfg_parser.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/common/cfg_parser.cc",
+      "sha256": "fec2bff9d475277333132dc7d385b2a05b1979f14abcb87d08687a19e30755b3"
+    },
+    {
+      "path": "native/source/module/pipeline/Pipeline_M3Gimbal.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/pipeline/Pipeline_M3Gimbal.cc",
+      "sha256": "976517df112e866ed90229fd500a10f71d2a6cea69564f546bbc317defe055a4"
+    },
+    {
+      "path": "native/source/module/pipeline/Pipeline_M3Gimbal.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/pipeline/Pipeline_M3Gimbal.h",
+      "sha256": "64e7adf56475458c2b874655a715d676eb729412feb62d2f741810a16cd1cc4b"
+    },
+    {
+      "path": "native/source/module/widget/WidgetHandler.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/widget/WidgetHandler.cc",
+      "sha256": "a9b027c08d5bd0b21320984af26c5826304731fc751c1bbd4549ccc7fd25a709"
+    },
+    {
+      "path": "native/source/module/widget/WidgetHandler.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/widget/WidgetHandler.h",
+      "sha256": "6e57ccc649411c1b20cc951b9196826e72d92cf429c1bcba67e25aa0ec529d06"
+    },
+    {
+      "path": "native/source/module/vehicle/VehicleDjiPsdk.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vehicle/VehicleDjiPsdk.h",
+      "sha256": "8c0823c7649e2d3176c3ce37ac1af62f0c780f828edc14191e99a2ad714b89ce"
+    },
+    {
+      "path": "native/source/module/vehicle/VehicleTypes.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vehicle/VehicleTypes.h",
+      "sha256": "1d852d13b569f55fdceca4c07409c3d38f71709ea1b911d442827f5acf7ee54d"
+    },
+    {
+      "path": "native/source/module/vehicle/VehicleBase.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vehicle/VehicleBase.h",
+      "sha256": "020864dda7ef0cf2a0672088f52e187e8f0e0ceb9c0e6d836c1589b444bffa87"
+    },
+    {
+      "path": "native/source/module/vehicle/VehicleDjiPsdk.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vehicle/VehicleDjiPsdk.cc",
+      "sha256": "79e04f1932b8912ea7024a5be9d6d7c7c3ae71a2a3bb6d0d54609d6692ab2f76"
+    },
+    {
+      "path": "native/source/module/vision/VisionService.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/VisionService.h",
+      "sha256": "69038701f8f3cf00cb00cc8c25787b901f58dc2c5df8479df8dc92c749b2a699"
+    },
+    {
+      "path": "native/source/module/vision/VisionTypes.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/VisionTypes.h",
+      "sha256": "181bb8101ec6e707a7e8843cf0a3c029605c086d361624a62bd0af30468db044"
+    },
+    {
+      "path": "native/source/module/vision/VisionConsole.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/VisionConsole.h",
+      "sha256": "fe5d82c8597ce793d22611d5efb854fbec280d804c50d1e6463d26a282a24939"
+    },
+    {
+      "path": "native/source/module/vision/VisualTrackStore.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/VisualTrackStore.h",
+      "sha256": "4c5e2acf7e7933b8f9ca4c0b05df891ed8dba705bf7a8b09685407dac8f739cc"
+    },
+    {
+      "path": "native/source/module/vision/VisionDetectorBase.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/VisionDetectorBase.h",
+      "sha256": "271611f657634a720ee14f8799e95bd4c65dca90f8a1f83e1559d592070f498e"
+    },
+    {
+      "path": "native/source/module/vision/VisionService.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/VisionService.cc",
+      "sha256": "14f11541a5cde720203dc0225feb748539a9243069d844c6f247962bd5651341"
+    },
+    {
+      "path": "native/source/module/vision/VisionConsole.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/VisionConsole.cc",
+      "sha256": "9c0242a76f4f6f8ecc7981f980aebea6c2d4492aea8006515f657ed0ac97ccba"
+    },
+    {
+      "path": "native/source/module/vision/FollowBackendApi.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/FollowBackendApi.h",
+      "sha256": "160cb3934dfda3e761da532c9fa9a769f8cbd468c163efa5f6df475db0e6634c"
+    },
+    {
+      "path": "native/source/module/vision/YoloTrtDetector.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/YoloTrtDetector.cc",
+      "sha256": "cf6aa9b3470e0acdd72109a316046bd5d4f4a48e1e499a7e7abbed9b47319c0e"
+    },
+    {
+      "path": "native/source/module/vision/YoloTrtDetector.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/YoloTrtDetector.h",
+      "sha256": "3e55203b325e184eefe3c4be4237b6ff0b9e3f1c609f192d935dd1222e8614cc"
+    },
+    {
+      "path": "native/source/module/vision/VisionFollowBridge.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vision/VisionFollowBridge.h",
+      "sha256": "e58ed733eeb3fa6e2892e159509817e7369d55b6aaadc8a46150a65f45ec49da"
+    },
+    {
+      "path": "native/source/module/controller/ReconPreparation.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/ReconPreparation.h",
+      "sha256": "314c60e666fc71f482453309b17797bb0b47469dca9e45d1303530dcfea5b34c"
+    },
+    {
+      "path": "native/source/module/controller/TrackStore.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/TrackStore.h",
+      "sha256": "7b6795c1663e6e8dd9143eb0c295305c6eefd89589c758e9f90c5e03f9af3d0c"
+    },
+    {
+      "path": "native/source/module/controller/VoiceFlight.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/VoiceFlight.cc",
+      "sha256": "a82bbdc8c64ac04d6e422da1419b5ebfedcbc9299a9959caf674639859debdd0"
+    },
+    {
+      "path": "native/source/module/controller/VisualFollowMission.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/VisualFollowMission.h",
+      "sha256": "025dc9319af4fb10fe845f2d5023ca4073edef194010394d516a6a4373c02dd9"
+    },
+    {
+      "path": "native/source/module/controller/GimbalController.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/GimbalController.cc",
+      "sha256": "c2716e009b7ae32c6add41d6dccb498c59c6cac5188aa1d0cc03cb9c722f1368"
+    },
+    {
+      "path": "native/source/module/controller/VisualFlightContext.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/VisualFlightContext.h",
+      "sha256": "590b19ca509be5223aef3942bc7155e867c5741c54d8c82cd4c3c911c13f0c80"
+    },
+    {
+      "path": "native/source/module/controller/SimulatorSession.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/SimulatorSession.h",
+      "sha256": "eb6574850b8a456ce69443476b532d2d38273bafc14ebed03966621120db80fb"
+    },
+    {
+      "path": "native/source/module/controller/VisualFlight.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/VisualFlight.cc",
+      "sha256": "d65bca128bbe10dd94fa41f5cce3da27c4c0afa0bb2fb47c765c3587601dc337"
+    },
+    {
+      "path": "native/source/module/controller/FlightController.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/FlightController.cc",
+      "sha256": "db8fc8b8f0d1edf3f96d8ec9c76747b9566fb1a8226da17bea3aeea2721670f0"
+    },
+    {
+      "path": "native/source/module/controller/TaskWorker.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/TaskWorker.cc",
+      "sha256": "ee2912fda80537db6ab9040c79a15264c1385dfff8788a222d58b0e13a3f9780"
+    },
+    {
+      "path": "native/source/module/controller/FlightController.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/FlightController.h",
+      "sha256": "2c556c8d70b72a4218fb0832d489f176ce629b1d1189c7f67fc6b065aefab9a9"
+    },
+    {
+      "path": "native/source/module/controller/TaskWorker.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/TaskWorker.h",
+      "sha256": "a4e0e58fa35339a63e54b0dd4a056dcec579fcea70f5732944c923d4d3d31c78"
+    },
+    {
+      "path": "native/source/module/controller/GimbalController.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/GimbalController.h",
+      "sha256": "0b90be7a1d50a6e404914af4f9acea6c382164b14e8ce7254bac4908926e8a23"
+    },
+    {
+      "path": "native/source/module/controller/TrackStore.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/TrackStore.cc",
+      "sha256": "7c8b16d3ab60b2c8c8530235f97f52a0dabfdbda1a7440179bb682a9a4080247"
+    },
+    {
+      "path": "native/source/module/controller/ControlHandover.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/controller/ControlHandover.h",
+      "sha256": "8cdc029558c2bda0213cfe8ddde865e1c3624fdc84eaddc29ba9969847f89fe9"
+    },
+    {
+      "path": "native/source/module/conf/ConfBase.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/conf/ConfBase.h",
+      "sha256": "bfbbc8dca1451c37fec329055e8ccd3372bd20404ae5063e0cd4fa5da02b665e"
+    },
+    {
+      "path": "native/source/module/conf/ConfBase.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/conf/ConfBase.cc",
+      "sha256": "c1d3adbebf1b47a9337988eb4169dc53d12374d8fa90c2f344b1b26f0bd16590"
+    },
+    {
+      "path": "native/source/module/conf/ConfM3Gimbal.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/conf/ConfM3Gimbal.h",
+      "sha256": "500c86dcd71be2978a4c7b68552cb963be14be6fd3c6b17d72a7684682ead8b3"
+    },
+    {
+      "path": "native/source/module/conf/ConfM3Gimbal.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/conf/ConfM3Gimbal.cc",
+      "sha256": "f077cb1858028d44aec812070d338d4c6b2ccc1ad6414c87823ccf5a6942d79f"
+    },
+    {
+      "path": "native/source/module/mop/MopCommandServer.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/MopCommandServer.cc",
+      "sha256": "08e2cc681d38565cca38da830e19fa4894cbda63c4c9af330835038cdb6b5353"
+    },
+    {
+      "path": "native/source/module/mop/RosFlightBridge.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/RosFlightBridge.h",
+      "sha256": "b80406d28cd3bf2cac7728ac857dd5b5c7205c77912148593f2eea42b33a8f19"
+    },
+    {
+      "path": "native/source/module/mop/SelfUpgrade.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/SelfUpgrade.cc",
+      "sha256": "68cc77ebd13876cc4c432d0fa9f2145a8fff5f32a3dd1d24aff3d23e5b2dc468"
+    },
+    {
+      "path": "native/source/module/mop/Md5.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/Md5.cc",
+      "sha256": "c851cf4aed07211dd8c32b775767775866e84b4ca8f2a3c5ceef1f24259b9284"
+    },
+    {
+      "path": "native/source/module/mop/SimulatorTakeoff.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/SimulatorTakeoff.cc",
+      "sha256": "4826aca3f56cccfd15f8b2c87d8827a665049b79b7dfb5d62a5e126ebe476827"
+    },
+    {
+      "path": "native/source/module/mop/RosFlightBridge.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/RosFlightBridge.cc",
+      "sha256": "82ac1327822fac60271edef0018773e7ec50fc9b95d35df228b24f3020dc50b4"
+    },
+    {
+      "path": "native/source/module/mop/Md5.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/Md5.h",
+      "sha256": "98d5f7a7883e7a7f1a97a7022406df28bd31dc8f46574de0f9c25c602ad0573f"
+    },
+    {
+      "path": "native/source/module/mop/SelfUpgrade.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/SelfUpgrade.h",
+      "sha256": "4c5a4d8d9b555006cccf3b80d827ccb53357d9990cacb5bd0843448de1e4fbf2"
+    },
+    {
+      "path": "native/source/module/mop/UavStatusMop.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/UavStatusMop.h",
+      "sha256": "a2973736fa75373c2984a8580d53146322fded183795d64fdd063c8bae23bc14"
+    },
+    {
+      "path": "native/source/module/mop/RosMotion.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/RosMotion.h",
+      "sha256": "fda68a28caaba6493932ac3fc5b90e650a33764a81416647af787342cdef68cc"
+    },
+    {
+      "path": "native/source/module/mop/RosPsdkData.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/RosPsdkData.h",
+      "sha256": "f4864062b7f285be36092b3c46caed297afd98ac64fe2bdb2d214de27c8510ba"
+    },
+    {
+      "path": "native/source/module/mop/RosBridgeSocket.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/RosBridgeSocket.h",
+      "sha256": "463156c97ecc91d476d862412f35a9903ae1a13840029ddf99cc066738dd6028"
+    },
+    {
+      "path": "native/source/module/mop/UavStatusMop.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/UavStatusMop.cc",
+      "sha256": "e784cb33740669e0dd371e945acbb7bf15fe7180261b6248405fac17dc1760f4"
+    },
+    {
+      "path": "native/source/module/mop/BenchMotorPulse.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/BenchMotorPulse.cc",
+      "sha256": "ca5d1d96016cb855741867e08936dba736b017b50d131cd76102dcf7e2f532b9"
+    },
+    {
+      "path": "native/source/module/mop/MopCommandServer.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/MopCommandServer.h",
+      "sha256": "9690dcc0f597751ec0fd7d7b010fab6415e3aca0ade5ebdcb8e464892ad77d91"
+    },
+    {
+      "path": "native/source/module/mop/RosMotion.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/RosMotion.cc",
+      "sha256": "fa683ab87315bf535f53cac3c048d1b44182e98502d4101e52570599c0f9c989"
+    },
+    {
+      "path": "native/source/module/mop/RosPsdkData.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/mop/RosPsdkData.cc",
+      "sha256": "3b04a92d75d067a11d05f6f723d60dd930765b1179acc88ba7855fee68632750"
+    },
+    {
+      "path": "native/source/module/vehicle/dji_psdk/hal_network.c",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vehicle/dji_psdk/hal_network.c",
+      "sha256": "d840a2c638974cf9722dd8df1f4b8054d90f185efb75db1b3bfb3dc719af965d"
+    },
+    {
+      "path": "native/source/module/vehicle/dji_psdk/dji_psdk_api.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vehicle/dji_psdk/dji_psdk_api.h",
+      "sha256": "3c75848ed0a020a9c731ba4e3137971864078c8144effca220fa2894f49b5f7f"
+    },
+    {
+      "path": "native/source/module/vehicle/dji_psdk/dji_psdk_api.cc",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vehicle/dji_psdk/dji_psdk_api.cc",
+      "sha256": "26792fec0aefc07bb4c1e414da26128fa6782ecd121d1a3a3d846c2544280ae5"
+    },
+    {
+      "path": "native/source/module/vehicle/dji_psdk/hal_network.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/module/vehicle/dji_psdk/hal_network.h",
+      "sha256": "652479f51f5aa7a2fefde3c1b31a83a32b5207e92f511ac3751397228b56deb1"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/pattern_formatter-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/pattern_formatter-inl.h",
+      "sha256": "0ff45023b594ae1d6fbd6601043f22759c31361f7b52665275be21657688e053"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fwd.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fwd.h",
+      "sha256": "8f8642324e73c8968373186a610e7fdbe90f40beafad81f3c315e7605ccfe30d"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/version.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/version.h",
+      "sha256": "63a12be65da10e69e73a5fe75212d305f9e72cabb65e4b64203fc40cd7272316"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/spdlog.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/spdlog.h",
+      "sha256": "2177b8fc13b06472b686c53a7ea52f0131827506aaa3223a5ce1a9465d88dedf"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/logger-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/logger-inl.h",
+      "sha256": "1b3c8b679eb0e7ddeefa46c9cf3f1d3163d23ed1eb3eb6b8bac92669d9be04a5"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/formatter.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/formatter.h",
+      "sha256": "4a82465434113c33c603e5518c472712dce8deea21418261b1a19c323ed4935a"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/common-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/common-inl.h",
+      "sha256": "5931d1488c3227047a90d8e5453ba7737e0a68b9471ce217155f476373feec94"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/async_logger.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/async_logger.h",
+      "sha256": "9d8c43c9c9295b8cf7085e90865d9af92f5061f9413e906706b2964366fe7783"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/tweakme.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/tweakme.h",
+      "sha256": "335961deee566af36d13379e7605acd175a8850bc618ac4bcc087e94801ef51a"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/async.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/async.h",
+      "sha256": "459edaa022db5d2385320925d4d666d5debace2e31d3d7d2151d9b65a59f44cf"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/common.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/common.h",
+      "sha256": "f21d3b7bedbc4928837ede8a1238733ac2501dfb719e0b2ca31d297d50181b38"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/async_logger-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/async_logger-inl.h",
+      "sha256": "2efc63dfccc1c7ae1eb33a117fed5adbdca94c796654a50ac89b9b439f63ed3a"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/stopwatch.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/stopwatch.h",
+      "sha256": "c7391f5b4bfff6fffe7d3e5f053a74dc3161819681290e97b078a962b24a1238"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/pattern_formatter.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/pattern_formatter.h",
+      "sha256": "047dc42ca13e35149362177d1eb12c0ed3ba2b01ed7a0bc8203f7ebf36116ec3"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/logger.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/logger.h",
+      "sha256": "14955596712c085c5ae4d866915f8c6ae8ef50fc8f7fa4aa798ce58350f08d9f"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/spdlog-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/spdlog-inl.h",
+      "sha256": "af3f166506b332c86ed1405834144de1bc90982ebeba8cdde63f778d34548dbc"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/chrono.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/chrono.h",
+      "sha256": "4df4f5974ceb8b64fe627da331192f9ee6092635823103f7dbd3e137566fd9fd"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bin_to_hex.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bin_to_hex.h",
+      "sha256": "be6c5f73e11d241d5904b0d18a24be6e1c82b68805f3da07028e44e5fb81d2e1"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/fmt.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/fmt.h",
+      "sha256": "3c56aec005873b0a832b2b7a6f8363804c273c29a2c973ad3f3acc2bea056bae"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/ostr.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/ostr.h",
+      "sha256": "4c097022ca076b3d7bbe46e49fe9ac1bca07a26357f98ebfd41c1a0e3a3fec72"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/ansicolor_sink-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/ansicolor_sink-inl.h",
+      "sha256": "8e7d35270fc5797f36022015444c2ad453aa8d1d2f97e350768010cad4e4726e"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/stdout_sinks.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/stdout_sinks.h",
+      "sha256": "657119b27d56d3ad97cbad26c6b88ca47714cd86e0a95accd74c0235a122ebc4"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/basic_file_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/basic_file_sink.h",
+      "sha256": "baa9de3a7cf3cec60505b2e986e9f3a978e1c7a965621f0f8a892249ed9a6765"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/rotating_file_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/rotating_file_sink.h",
+      "sha256": "4f5e30ca6085d2ccb1ca0bcc2850c4bc584c0914f9cf65780b75514558afdb0b"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/daily_file_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/daily_file_sink.h",
+      "sha256": "8648da840f8ddfdbe96a2bc6cf7c2a11ffc865769ee04c9154a6baa2d7c0f436"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/ringbuffer_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/ringbuffer_sink.h",
+      "sha256": "ecf6d3094f22e795ad5beb3aabee688540cf552691f843480b7a80a670981dc3"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/ansicolor_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/ansicolor_sink.h",
+      "sha256": "27c4625ea4eba85163f6852b6a603cb53311874c6daa6c959f72cf7ffc3e236d"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/systemd_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/systemd_sink.h",
+      "sha256": "9ecd6b15295d1c2b393bf2b0453f3a3f36bfb2f78f7caeea600e3f3bda2f21d2"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/base_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/base_sink.h",
+      "sha256": "827d3021e67e02e12f10e50ce457f55eab94f8304a4f227c2eabe191013f8211"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/stdout_color_sinks.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/stdout_color_sinks.h",
+      "sha256": "6abfbc7294af78b39c41ee94186b57bc8dee50fafc809bc57fc08a3ac17e7f46"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/dist_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/dist_sink.h",
+      "sha256": "b507ed553e3eae9560b63588a234d554e8d2ff3a5cfd9a86e5cd1aff2e61d079"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/msvc_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/msvc_sink.h",
+      "sha256": "a958f3e20cadb1a841dc060ccf4e25b4cb6b3c567daad3b89f4dd3fb863a8c42"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/tcp_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/tcp_sink.h",
+      "sha256": "b4b402c98557fbbed24ee844b0bb775775b3023bfbfcfd5d0be23577af7d1378"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/sink-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/sink-inl.h",
+      "sha256": "28da9079190fc93e38c085e8bb39797ec98941297410e6a0863dbcb10695a1b7"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/wincolor_sink-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/wincolor_sink-inl.h",
+      "sha256": "f0e22bdbcb4d33c12321ffdf619e11ffeeed8eae1cb8a213a22791bb0dbea9da"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/android_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/android_sink.h",
+      "sha256": "b57afb72ff3397fdb62601fbafea50230b655561e47e3605bb1be9eab3dddbd9"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/stdout_sinks-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/stdout_sinks-inl.h",
+      "sha256": "d6d1db9bc03d8191aa17a43a784cfdedf66ec63c8d465a7f8b1c88647b1dcb58"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/sink.h",
+      "sha256": "4ade9942e774b1c00e4de43a7c3dd35b9de23f7d2410aec3e66d4835ed456bc4"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/syslog_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/syslog_sink.h",
+      "sha256": "f6e8400601877e6066512d2398599b907e32578927fe730d2e09002ddc67e58d"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/dup_filter_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/dup_filter_sink.h",
+      "sha256": "ec3d02d0f7523675ee339cc5259852cfe8ec8e3ed770598c11c8e6788c554ea8"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/win_eventlog_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/win_eventlog_sink.h",
+      "sha256": "dafc4f1d1ed7390fb14fd8222118c8bc7b5e37acb82192b778a2d629f28e6439"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/stdout_color_sinks-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/stdout_color_sinks-inl.h",
+      "sha256": "abc0936242f93c0ce5dc55f47795426c88cdd7c4f8d02643fc8a278651e5f0f8"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/ostream_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/ostream_sink.h",
+      "sha256": "215526de8e8ae5d4c7308651a8ec093e93a7360cc41c663c2509f8c267c06896"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/rotating_file_sink-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/rotating_file_sink-inl.h",
+      "sha256": "18da1404a459b6e589af442ea2e5b49358e8bc99a4b1d934f05af7341f9b4faa"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/basic_file_sink-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/basic_file_sink-inl.h",
+      "sha256": "956e733cac488e4f05a0ebeff3fc0e32368a13c99947de9658c51e41ed382a2f"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/null_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/null_sink.h",
+      "sha256": "961eed57579446813516e35f84aefab056726706fb86490be6af9e43183ab6e8"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/base_sink-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/base_sink-inl.h",
+      "sha256": "27182e669be10b8dd29572f7c71d2b2eb0558e62b71445e676db90d6495c662c"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/wincolor_sink.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/sinks/wincolor_sink.h",
+      "sha256": "e4d60e5164349e22f63d9cad4df6a6dd4224f2b89cfac73f1c5486c72d77b13c"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/log_msg_buffer-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/log_msg_buffer-inl.h",
+      "sha256": "88f3dafbc1bdc2438f83aea24b7ad5241e39a339e54b19276c1893b76dadaea8"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/log_msg-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/log_msg-inl.h",
+      "sha256": "f34fd66805ce8148d1cf30562bb1f4b025fcd94a9781d8792e9448c81e52e08c"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/file_helper.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/file_helper.h",
+      "sha256": "39be7c05bc046ef3c21cfcfee8c4ea02c70a008a4e8c06f2818e55d07af42615"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/periodic_worker-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/periodic_worker-inl.h",
+      "sha256": "d04e53e5acadf5f7fcf4a270dae4f1bae278ffc519ea3574b3cefa276d193c82"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/periodic_worker.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/periodic_worker.h",
+      "sha256": "5590c146cc0f347913609d41dcc1f9a40a27ddfe706d4efc48a0f51c7b8c9224"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/mpmc_blocking_q.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/mpmc_blocking_q.h",
+      "sha256": "333a7e814f2e2a5c9d7f6f120ddc327af2335cb5f33244fac743be3392843675"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/os.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/os.h",
+      "sha256": "cf7b922bcf5afbc2ce257f3b56d9929655d5ca3eddf2a9984f8f21e30fa17c27"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/thread_pool-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/thread_pool-inl.h",
+      "sha256": "78839dbbd138547553615eb36edcaafdbe6ba4eff06544a9e05322706fa6d78d"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/fmt_helper.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/fmt_helper.h",
+      "sha256": "fa432531292ce6314c7b98e008af2dbf04c8dd613c5c51fb991d4158bd254442"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/null_mutex.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/null_mutex.h",
+      "sha256": "f0d581cadc4076d1347f2bea822799f350a90561523df1b1278314928bef3bdd"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/registry.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/registry.h",
+      "sha256": "6be8239f5b1d87a8503b012af3a094ddb713cac071edb0f6dc0e362999dea658"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/backtracer.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/backtracer.h",
+      "sha256": "c9584dbc3a3e078c279a297562833b00882b7d86326003307ee2f517ecdbeba1"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/registry-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/registry-inl.h",
+      "sha256": "34e1a1907236d351d925840d1309f2b07503c0f489f6bea28f8085f03efb2414"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/thread_pool.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/thread_pool.h",
+      "sha256": "84b58d716afea9b6192efec85709150b7ab7dfc39cb6025c8dd9e3b268d03501"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/circular_q.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/circular_q.h",
+      "sha256": "1964106bd887603ba54d2bcfe44445b16dcb3349d6c3d86d0908bdfc1aacff4b"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/synchronous_factory.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/synchronous_factory.h",
+      "sha256": "ee37b9380f269ddc09c6232a8b9c325bae57b932ca83e4e39f0257e9a70e5a86"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/os-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/os-inl.h",
+      "sha256": "b6c7b0b02862c1f5bced5a2fcf80171e23418fe267cd70fbc3cd6e8d66de828e"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/log_msg.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/log_msg.h",
+      "sha256": "087c229beb28b39c1b5a683c5e7ad3cfb731108cdaf5e73a8e0c3a0ddc304d65"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/backtracer-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/backtracer-inl.h",
+      "sha256": "11bf6214fc88c1d802bd3cc17c1d2fb193835b02f84e7e602d687232dee7b743"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/file_helper-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/file_helper-inl.h",
+      "sha256": "e5c1880909ce050eb36c399d8b432de2a8b5866945efd3c30fedde36de7a5f91"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/log_msg_buffer.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/log_msg_buffer.h",
+      "sha256": "cb4d8fdd4fc14543f8412561a51f8acb2fb76025e166a810a3cbf5615bb972bc"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/tcp_client.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/tcp_client.h",
+      "sha256": "90511fa15de0327f0e5bb962f7512ab1566c98ddc975bbd71b41ad38047e7fe2"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/console_globals.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/console_globals.h",
+      "sha256": "f40e0e383d07e5022544218097ee3f1383149360c5f5bb93c3b097698e8eb0f5"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/windows_include.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/windows_include.h",
+      "sha256": "316877d00041fd63a1a1cdf012a2169bb8f75aa11ccaf10a57f10ee48f83b2bb"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/details/tcp_client-windows.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/details/tcp_client-windows.h",
+      "sha256": "a5c08ab175f9e763bc910ae3ef42429d82ad4764c5a9079f92ae08d8047a8afe"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/cfg/env.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/cfg/env.h",
+      "sha256": "5ef3d9da755a1b06767e5612f4b81eb614538e3417e773743902f7df73941a76"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/cfg/argv.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/cfg/argv.h",
+      "sha256": "891a4b135574672f4265f464a81ee36fba6e35ff4d080468adee2cea62b5c50a"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/cfg/helpers-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/cfg/helpers-inl.h",
+      "sha256": "b6a4fd9c7444e7d9739c1795455900bd79a479333185c928598259a31cfe31ab"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/cfg/helpers.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/cfg/helpers.h",
+      "sha256": "b4d3ca5a10eb3f5c565b2d53e3cde66f6301d8c6490e5d256bb437f3b466108e"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/ostream.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/ostream.h",
+      "sha256": "3ec1d87cf4a220ea11580b636a706fcd035e76b4c0666d292a2303d31c01881c"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/format-inl.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/format-inl.h",
+      "sha256": "510ebbc85b3debffc7ebe0f5ecf7a756c5c90970df5613ae2bf03a958645980b"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/ranges.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/ranges.h",
+      "sha256": "1e902ce3552514a5bc773e2aaf87d64372faa4a866d2bbfb860b3c983370c739"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/core.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/core.h",
+      "sha256": "4f3984bdd242db4b02712f9a4e18d553840201c98e3fa69d633d5c581e57ffbd"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/locale.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/locale.h",
+      "sha256": "3c269de1f5cc5f0853dcf7ef521af53adca7bdb2e1a0c7e87d8ac794626afd52"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/chrono.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/chrono.h",
+      "sha256": "1da80453832c24e85f6179ebdbea8548e269d4a56de1443982e5e32289970eeb"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/os.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/os.h",
+      "sha256": "ec329d634a010e109ba1f6d1a38552ef8371d71287c6bf8ce25df5afc0f0d3c1"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/color.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/color.h",
+      "sha256": "9499da58c50612bdf00c8efd76afd6e5e70ed9c668ee4f209e5a39f36d223110"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/printf.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/printf.h",
+      "sha256": "4e71fafdf0c7b0a0f292205d27dfc3227527241d82b9b9f7df29f87bb7d95eb9"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/compile.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/compile.h",
+      "sha256": "5a1bed8241f58ecf8d411d61f5a8429cb0be2d7233a0963b5d6a7d2244f98e9d"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/posix.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/posix.h",
+      "sha256": "99eb8ee19d2a476dfb9a3f5ff2783ae96ce2ac812fe780761efca81a47493443"
+    },
+    {
+      "path": "native/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/format.h",
+      "device_path": "/home/dji/box/workspace/m400/.follow-recon-20261210/source/3rd_party/spdlog-1.8.2/include/spdlog/fmt/bundled/format.h",
+      "sha256": "3df3280d1f7dc3d659fb0c8348617e05042577fcdd245e5eca0f15c11b33a270"
+    }
+  ],
+  "not_present_on_device": [],
+  "archive": "/home/dji/box/workspace/m400/logs/manifold-source-forward-height-20261210.tar.gz"
+}

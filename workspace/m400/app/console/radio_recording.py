@@ -139,7 +139,9 @@ class RadioRecording:
     def poll(self, request):
         with self.lock:
             if self.current is None or request.get('recording_id') != self.current[0]:
-                raise ValueError('监听会话已结束。')
+                # A console restart invalidates the RC's old recording id.
+                # End that polling loop so it cannot block a fresh session.
+                return {'listening':False, 'events':[], 'reason':'recording_session_expired'}
             _, capture = self.current
         capture.last_poll = monotonic()
         after = request.get('after', 0)

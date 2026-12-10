@@ -1,7 +1,10 @@
 #pragma once
 #include <string>
+#include <algorithm>
+#include <cmath>
 
 #include "MaicroTypedef.h"
+#include "vehicle/VehicleTypes.h"
 
 namespace maicro {
 class ConfM3Gimbal;
@@ -51,6 +54,7 @@ public:
   virtual int64_t StartFlightControl(void) = 0;
   // 停止飞行控制(释放控制权)
   virtual int64_t StopFlightControl(void) = 0;
+  virtual FlightControlOwner ControlOwnerSnapshot() const { return FlightControlOwner::UNKNOWN; }
   // 起飞
   virtual int64_t FlightControlTakeoff(void) = 0;
   // 降落
@@ -109,6 +113,27 @@ public:
     return false;
   }
   virtual uint32_t VoiceControlLossCount() const { return 0; }
+  virtual uint32_t ControlLossCount() const { return VoiceControlLossCount(); }
+  virtual bool ReadTelemetry(VehicleTelemetry &out) {
+    VoiceFlightTelemetry sample{};
+    if (!ReadVoiceFlightTelemetry(sample)) return false;
+    out.status=sample.status; out.displayMode=sample.displayMode;
+    out.position=sample.position; out.altitude=sample.altitude;
+    out.yawDeg=sample.yawDeg; out.landingCount=sample.landings;
+    return std::isfinite(out.yawDeg) && std::isfinite(out.altitude);
+  }
+  virtual int64_t QueryTrackGimbalAngles(S_MaicroGimbalAngles &) { return -1; }
+  virtual int64_t FeedVelocity(const VelocityVector &v, const VelocityLimits &limits) {
+    if (!std::isfinite(v.x)||!std::isfinite(v.y)||!std::isfinite(v.z)||!std::isfinite(v.yaw)) return -1;
+    float x=v.x,y=v.y;
+    const float h=std::hypot(x,y);
+    if (limits.vectorHorizontal && h>limits.horizontalMax && h>0) {
+      x*=limits.horizontalMax/h; y*=limits.horizontalMax/h;
+    }
+    const auto clamp=[](float value,float cap){return std::max(-cap,std::min(cap,value));};
+    return FeedVoiceFlightVelocityVector(clamp(x,limits.horizontalMax),clamp(y,limits.horizontalMax),
+        clamp(v.z,limits.verticalMax),clamp(v.yaw,limits.yawRateMax));
+  }
   // 查询 RTK 定位解状态(50=窄区固定解), 见
   // E_DjiFcSubscriptionPositionSolutionProperty
   virtual int64_t QueryRtkSolution(uint8_t &solution) = 0;

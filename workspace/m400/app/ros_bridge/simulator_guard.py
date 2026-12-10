@@ -5,13 +5,23 @@ from urllib.request import urlopen
 
 from .psdk_client import BridgeError, LocalController
 
+SIMULATOR_REASONS={
+    'assistant_not_connected':'Mac 状态桥接已连通，正在等待 Assistant 2 启动。',
+    'm400_not_connected':'已连接 Assistant 2，尚未检测到通过 USB 连接的 M400。',
+    'simulator_channel_connecting':'已连接 Assistant 2 和 M400，正在连接仿真状态通道。',
+    'simulator_not_running':'已连接 Assistant 2 和 M400，请在 Assistant 2 中启动仿真。',
+    'simulator_frame_expired':'已连接 Assistant 2，仿真已暂停或状态帧停止更新。',
+}
+
 
 def simulator_state(session_id=None):
     try:
         with urlopen('http://127.0.0.1:18106/state', timeout=0.5) as response:
             state = json.load(response)
     except (OSError, ValueError) as error:
-        raise BridgeError('未连接 Mac 上的 Assistant 2 仿真状态服务。') from error
+        raise BridgeError('Mac 仿真桥接未连通，正在等待 SSH 自动重连或重新认证。') from error
+    if isinstance(state,dict) and state.get('ready') is not True and state.get('reason') in SIMULATOR_REASONS:
+        raise BridgeError(SIMULATOR_REASONS[state['reason']])
     if (not isinstance(state, dict) or state.get('ready') is not True
             or state.get('aircraft') != 'pm440' or not isinstance(state.get('session_id'), str)
             or type(state.get('age_ms')) not in (int, float) or not 0 <= state['age_ms'] < 500

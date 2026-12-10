@@ -1,0 +1,59 @@
+{
+  "upstream": "https://gitee.com/seven_2024/DJI-PSDK",
+  "commit": "68c3c5bc1420da72e130be2eada862f9395894d7",
+  "files": [
+    {
+      "path": "module/vision/VisionService.h",
+      "original_sha256": "68fb4fd2e15e991cd54a0541cbe98ca3ee7847c2af8a1d69ab1aeec54563274e"
+    },
+    {
+      "path": "module/vision/VisionTypes.h",
+      "original_sha256": "181bb8101ec6e707a7e8843cf0a3c029605c086d361624a62bd0af30468db044"
+    },
+    {
+      "path": "module/vision/VisualTrackStore.h",
+      "original_sha256": "4c5e2acf7e7933b8f9ca4c0b05df891ed8dba705bf7a8b09685407dac8f739cc"
+    },
+    {
+      "path": "module/vision/VisionDetectorBase.h",
+      "original_sha256": "271611f657634a720ee14f8799e95bd4c65dca90f8a1f83e1559d592070f498e"
+    },
+    {
+      "path": "module/vision/VisionService.cc",
+      "original_sha256": "f2135c32b5840d7a643d2eb8e946bcedd6dd50178825addebd6366bba5195bf1"
+    },
+    {
+      "path": "module/vision/FollowBackendApi.h",
+      "original_sha256": "160cb3934dfda3e761da532c9fa9a769f8cbd468c163efa5f6df475db0e6634c"
+    },
+    {
+      "path": "module/vision/YoloTrtDetector.cc",
+      "original_sha256": "cf6aa9b3470e0acdd72109a316046bd5d4f4a48e1e499a7e7abbed9b47319c0e"
+    },
+    {
+      "path": "module/vision/YoloTrtDetector.h",
+      "original_sha256": "3e55203b325e184eefe3c4be4237b6ff0b9e3f1c609f192d935dd1222e8614cc"
+    },
+    {
+      "path": "module/vision/VisionFollowBridge.h",
+      "original_sha256": "4dbda0c9fab27f863871cb728e1110f95c452b838f7346da9e47743361f5e9fc"
+    },
+    {
+      "path": "module/controller/VisualFollowMission.h",
+      "original_sha256": "e54d55535a65276773b236eb146f1c6627c182cc99f4e813cc98f7110f2d8aff"
+    },
+    {
+      "path": "module/controller/ReconPreparation.h",
+      "original_sha256": "e3cb98eead6f9a7f9d35258ef93b3a28455ea3d92aeffac481a17ab6ad44840e"
+    },
+    {
+      "path": "module/controller/ControlHandover.h",
+      "original_sha256": "8cdc029558c2bda0213cfe8ddde865e1c3624fdc84eaddc29ba9969847f89fe9"
+    },
+    {
+      "path": "module/vehicle/VehicleTypes.h",
+      "original_sha256": "4719bea212c2209526d1f166395653a224c263b53d3604e448b7d04cad196e30"
+    }
+  ],
+  "integration_note": "Adapt only vision/follow/recon and control handover; preserve existing UAV bridge and flight implementation."
+}

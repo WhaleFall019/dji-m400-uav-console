@@ -4,6 +4,7 @@
 #include <cmath>
 #include <locale>
 #include <sstream>
+#include <iomanip>
 
 #include "controller/FlightController.h"
 #include "controller/TaskWorker.h"
@@ -35,6 +36,7 @@ const char *RosMotion::CheckFlight(VehicleBase &vehicle, VoiceFlightTelemetry &s
   if (!vehicle.IsFlightCtrlReady() || !vehicle.ReadVoiceFlightTelemetry(state))
     return "fresh_telemetry_unavailable";
   if (state.status != MAICRO_FLIGHT_STATUS_IN_AIR) return "flight_state_mismatch";
+  if (!std::isfinite(state.altitude)) return "fused_altitude_unavailable";
   if (state.displayMode != DJI_FC_SUBSCRIPTION_DISPLAY_MODE_P_GPS &&
       state.displayMode != DJI_FC_SUBSCRIPTION_DISPLAY_MODE_NAVI_SDK_CTRL)
     return "display_mode_mismatch";
@@ -73,8 +75,13 @@ std::string RosMotion::Reply() const {
     case Phase::CANCELED: phase = "canceled"; break;
     case Phase::ABORTED: break;
   }
-  return std::string("{\"accepted\":true,\"phase\":\"") + phase +
-      "\",\"reason\":\"" + goal_.reason + "\"}\n";
+  std::ostringstream out;
+  out.imbue(std::locale::classic());out << std::setprecision(8);
+  out << "{\"accepted\":true,\"phase\":\"" << phase << "\",\"reason\":\"" << goal_.reason << "\"";
+  if (goal_.measured) out << ",\"altitude_source\":\"altitude_fused\",\"altitude_fused_m\":" << goal_.altitude
+      << ",\"target_altitude_fused_m\":" << goal_.targetAltitude
+      << ",\"horizontal_error_m\":" << goal_.horizontalError << ",\"vertical_error_m\":" << goal_.verticalError;
+  out << "}\n";return out.str();
 }
 
 std::string RosMotion::Request(FlightController &flight, VehicleBase &vehicle, const std::string &line) {
@@ -137,6 +144,8 @@ void RosMotion::Run(VehicleBase &vehicle, TaskWorker &worker) {
     std::lock_guard<std::mutex> lock(mutex_);
     goal_.phase = phase;
     goal_.reason = reason;
+    MAICRO_INFO("ROS_MOTION_RESULT id=%s kind=%s reason=%s h_error=%.3f z_error=%.3f altitude=%.3f target=%.3f source=altitude_fused",
+                goal_.id.c_str(),goal_.kind.c_str(),reason,goal_.horizontalError,goal_.verticalError,goal_.altitude,goal_.targetAltitude);
   };
   VoiceFlightTelemetry initial{};
   if (const char *reason = CheckFlight(vehicle, initial)) {
@@ -149,6 +158,12 @@ void RosMotion::Run(VehicleBase &vehicle, TaskWorker &worker) {
     return;
   }
   const auto begin = Clock::now();
+  const bool horizontalRequested=std::hypot(request.x,request.y)>1e-6;
+  const bool verticalRequested=std::abs(request.z)>1e-6;
+  const double targetAltitude=initial.altitude+request.z;
+  auto lastProgress=begin;
+  MAICRO_INFO("ROS_MOTION_START id=%s kind=%s x=%.3f y=%.3f z=%.3f altitude=%.3f target=%.3f source=altitude_fused",
+              request.id.c_str(),request.kind.c_str(),request.x,request.y,request.z,initial.altitude,targetAltitude);
   const auto targetNorth = request.x * std::cos(initial.yawDeg * kRadiansPerDegree) +
       request.y * std::sin(initial.yawDeg * kRadiansPerDegree);
   const auto targetEast = request.x * std::sin(initial.yawDeg * kRadiansPerDegree) -
@@ -203,13 +218,29 @@ void RosMotion::Run(VehicleBase &vehicle, TaskWorker &worker) {
             kRadiansPerDegree * kEarthRadius;
         const double east = std::remainder(state.position.longitude - initial.position.longitude, 360.0) *
             kRadiansPerDegree * kEarthRadius * std::cos(initial.position.latitude * kRadiansPerDegree);
-        x = targetNorth - north;
-        y = targetEast - east;
-        z = initial.position.altitude + request.z - state.position.altitude;
+        // Only control the axes requested by this goal. Zero-velocity stable
+        // control holds the other axes without chasing GPS drift after takeoff.
+        x = horizontalRequested ? targetNorth - north : 0;
+        y = horizontalRequested ? targetEast - east : 0;
+        // POSITION_FUSED.altitude is GPS ellipsoid height, not the fused
+        // altitude used by the flight controller's vertical stabilization.
+        z = verticalRequested ? targetAltitude - state.altitude : 0;
         const double horizontal = std::hypot(x, y);
         reached = horizontal <= 0.35 && std::abs(z) <= 0.25;
-        if (horizontal > 1.0) { x /= horizontal; y /= horizontal; }
-        z = Limit(z, 0.5);
+        {
+          std::lock_guard<std::mutex> lock(mutex_);
+          goal_.measured=true;goal_.altitude=state.altitude;goal_.targetAltitude=targetAltitude;
+          goal_.horizontalError=horizontal;goal_.verticalError=z;
+        }
+        if (now-lastProgress>=std::chrono::seconds(1)) {
+          lastProgress=now;
+          MAICRO_INFO("ROS_MOTION_PROGRESS id=%s h_error=%.3f z_error=%.3f altitude=%.3f target=%.3f source=altitude_fused",
+                      request.id.c_str(),horizontal,z,state.altitude,targetAltitude);
+        }
+        // Fixed requested speeds until each axis reaches its arrival tolerance.
+        // Horizontal direction remains normalized, including diagonal moves.
+        const auto velocity=FixedMotionVelocity(x,y,z);
+        x=velocity.x;y=velocity.y;z=velocity.z;
       }
       stableTicks = reached ? stableTicks + 1 : 0;
       if (vehicle.FeedVelocityVector(reached ? 0 : x, reached ? 0 : y,

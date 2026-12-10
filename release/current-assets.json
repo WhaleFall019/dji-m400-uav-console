@@ -1,0 +1,29 @@
+{
+  "tag": "v2026.12.10-forward-height",
+  "assets": [
+    {
+      "name": "manifold-source-forward-height-20261210.tar.gz",
+      "bytes": 376146,
+      "sha256": "6bda3637848b44d5c00be2fa40abb7b91a36e068cf17c6338acbc5e20a3df3f0",
+      "origin": "collected on Manifold 192.168.77.2"
+    },
+    {
+      "name": "m3_widget_gimbal-aarch64-psdk3.17.0-forward-height",
+      "bytes": 2643464,
+      "sha256": "d229799ef46a8941d219df918ace23b37c4e1adcb734e78317e251b9705fd21d",
+      "origin": "collected on Manifold 192.168.77.2"
+    },
+    {
+      "name": "M400UavConsole-0.8.6-forward-height.apk",
+      "bytes": 166751755,
+      "sha256": "3faf66798008214f07f8976ed8bb19167cc0519b7a95c045869cee61fa5c0b13",
+      "origin": "Mac build installed and verified on DJI RC PLUS 2"
+    },
+    {
+      "name": "current-source-provenance.json",
+      "bytes": 59244,
+      "sha256": "f2fb872630558adb413404e9edfc6a5d15e0cd8d84af70eabc6b389784c97743",
+      "origin": "collected on Manifold 192.168.77.2"
+    }
+  ]
+}

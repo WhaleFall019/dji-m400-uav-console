@@ -25,14 +25,22 @@ class PlanPreviewTests(unittest.TestCase):
         self.assertEqual(result["mode"], "conditional_preview")
         self.assertIsNone(result["direct_action"])
 
-    def test_format_and_registered_action_checks_remain(self):
-        for raw in ('{', '{"steps":[],"steps":[]}', '{"before":[],"loop":{}}',
-                    '{"steps":[{"action":"unknown"}]}', '{"steps":[{"repeat":[]}]}'):
+    def test_invalid_document_format_never_becomes_a_plan(self):
+        for raw in ('{', '{"steps":[],"steps":[]}', '{"before":[],"loop":{}}'):
             with self.subTest(raw=raw):
                 result = render_plan(raw, "检查标牌")
                 self.assertIsNone(result["plan"])
                 self.assertTrue(result["retry"])
                 self.assertIsNone(result["direct_action"])
+
+    def test_invalid_actions_are_discarded_without_a_model_retry(self):
+        valid = {"action": "wait", "params": {"duration_s": 1}}
+        for invalid in ({"action": "unknown"}, {"repeat": []},
+                        {"skill": "shell", "args": {}}, False):
+            result = self.render("等待一秒", invalid, valid)
+            self.assertEqual(result['plan']['steps'], [valid])
+            self.assertEqual(len(result['discarded_steps']), 1)
+            self.assertNotIn('retry', result)
 
     def test_format_retry_keeps_the_same_schema_and_exact_source_message(self):
         text = "去 B 五二检查支架"
@@ -69,7 +77,9 @@ class PlanPreviewTests(unittest.TestCase):
         ]
         for step in steps:
             with self.subTest(step=step):
-                self.assertIsNone(self.render("起飞三米", step)["plan"])
+                result = self.render("起飞三米", step)
+                self.assertEqual(result['plan'], {'steps': []})
+                self.assertNotIn('retry', result)
 
 
 if __name__ == "__main__":

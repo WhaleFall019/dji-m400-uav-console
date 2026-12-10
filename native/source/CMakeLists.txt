@@ -28,6 +28,7 @@ file(GLOB_RECURSE MODULES_CONTROLLER_SRC module/controller/*.c*)
 file(GLOB_RECURSE MODULES_WIDGET_SRC module/widget/*.c*)
 file(GLOB_RECURSE MODULES_PIPELINE_SRC module/pipeline/*.c*)
 file(GLOB_RECURSE MODULES_MOP_SRC module/mop/*.c*)
+file(GLOB_RECURSE MODULES_VISION_SRC module/vision/*.c*)
 file(GLOB PSDK_OSAL_SRC ${PSDK_PLATFORM}/common/osal/*.c)
 file(GLOB PSDK_HAL_SRC ${PSDK_PLATFORM}/manifold3/hal/*.c)
 
@@ -38,7 +39,19 @@ set(APP_NAME m3_widget_gimbal)
 add_executable(${APP_NAME} app/m3_widget_gimbal.cc
     ${COM_SRC} ${MODULES_CONF_SRC} ${MODULES_VEHICLE_SRC}
     ${MODULES_CONTROLLER_SRC} ${MODULES_WIDGET_SRC} ${MODULES_PIPELINE_SRC}
-    ${MODULES_MOP_SRC}
+    ${MODULES_MOP_SRC} ${MODULES_VISION_SRC}
     ${PSDK_OSAL_SRC} ${PSDK_HAL_SRC})
 
 target_link_libraries(${APP_NAME} ${DJI_PSDK_LIBS} ${COM_LIBS})
+
+option(UAV_BUILD_TESTS "Build visual mission tests with a simulated vehicle" OFF)
+if(UAV_BUILD_TESTS)
+  add_executable(uav_visual_test tests/visual_mission_test.cc
+      ${COM_SRC} ${MODULES_CONF_SRC} ${MODULES_VEHICLE_SRC}
+      ${MODULES_CONTROLLER_SRC} ${MODULES_WIDGET_SRC} ${MODULES_PIPELINE_SRC}
+      ${MODULES_MOP_SRC} ${MODULES_VISION_SRC} ${PSDK_OSAL_SRC} ${PSDK_HAL_SRC})
+  target_link_libraries(uav_visual_test ${DJI_PSDK_LIBS} ${COM_LIBS})
+  # Test GPS observations without initializing a hardware SDK session.
+  target_link_libraries(uav_visual_test "-Wl,--wrap=DjiFcSubscription_GetLatestValueOfTopic")
+  target_compile_options(uav_visual_test PRIVATE -UNDEBUG)
+endif()

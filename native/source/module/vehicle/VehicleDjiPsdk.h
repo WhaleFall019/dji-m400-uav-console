@@ -69,6 +69,8 @@ public:
   int64_t QueryDroneYaw(float32_t &yawDeg);
   bool ReadVoiceFlightTelemetry(VoiceFlightTelemetry &out) override;
   uint32_t VoiceControlLossCount() const override;
+  FlightControlOwner ControlOwnerSnapshot() const override;
+  int64_t QueryTrackGimbalAngles(S_MaicroGimbalAngles &angles) override;
   int64_t QueryRtkSolution(uint8_t &solution);
 
   /**

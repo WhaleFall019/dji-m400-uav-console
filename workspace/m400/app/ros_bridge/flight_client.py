@@ -31,11 +31,10 @@ class FlightRunner(SimulationRunner):
         native = self.telemetry.vehicle_state()
         if not native.get('sdk_ready') or not native.get('telemetry_ready') or native.get('read_only'):
             raise SimulationError('实机飞控遥测或控制接口不可用。')
-        packet = LocalController(self.telemetry.path + '.data')._request(b'TELEMETRY\n', max_reply=4096)
-        fused = packet.get('fused', {}).get('v', [])
-        if len(fused) != 4 or type(fused[2]) not in (int, float) or not math.isfinite(fused[2]):
-            raise SimulationError('实机高度遥测不可用。')
-        return {'state': {'height_m': fused[2] - self.origin,
+        height = native.get('altitude_fused_m')
+        if type(height) not in (int,float) or not math.isfinite(height):
+            raise SimulationError('实机融合高度遥测不可用。')
+        return {'state': {'height_m': height - self.origin,
                           'flying': native.get('flight_state') == 'air',
                           'motors_running': native.get('flight_state') in ('air', 'motors_on_ground')}}
 

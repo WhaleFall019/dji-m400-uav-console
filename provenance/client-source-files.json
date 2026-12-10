@@ -1,0 +1,81 @@
+{
+  "origin": "Mac source; not extracted from Manifold",
+  "files": [
+    {
+      "path": "clients/android/.gitignore",
+      "sha256": "c5fa791deabdabfdc3b1a5b57fd90ee871ccd0d35c7900cab125c0c7b1248dfb"
+    },
+    {
+      "path": "clients/android/AndroidManifest.xml",
+      "sha256": "3f2d35fb999f34edfe29b92abdbd1d77ced95dd56c9374bb4b9e82cb05e29e88"
+    },
+    {
+      "path": "clients/android/README.md",
+      "sha256": "49fdcbb5b596e28442514c112fc658c1caafe2a26e1cbfe33759b090d58374a8"
+    },
+    {
+      "path": "clients/android/build-preview.sh",
+      "sha256": "2971235851acd3f22c43164a7d7a9f745b4a74ddc113103a97ae97c03360826e"
+    },
+    {
+      "path": "clients/android/build.gradle",
+      "sha256": "433307f15de55f60398359e5de21ad873072dc25b7198b93d6cd009f7e61a1ad"
+    },
+    {
+      "path": "clients/android/gradle.properties",
+      "sha256": "69000f0b55e00ed72996f732d5778d51ac6613304d8ae90de6f1835fe848ff5f"
+    },
+    {
+      "path": "clients/android/local.properties.example",
+      "sha256": "9a597a4b7b4fbd2541e029e50fcdb11e0766502b30de0459d88addfc6eb52777"
+    },
+    {
+      "path": "clients/android/radio/AndroidManifest.xml",
+      "sha256": "1ddb44655caf5ee20b31034592c63f45795064536d5514be990fbc677223a99f"
+    },
+    {
+      "path": "clients/android/radio/dev/manifold/uavconsole/CameraPanel.java",
+      "sha256": "0dde01de20c51d3035f132bdda3680d4af8ee48abf3ad13a892e41fb9dcbbbce"
+    },
+    {
+      "path": "clients/android/radio/dev/manifold/uavconsole/RadioApplication.java",
+      "sha256": "2c12953de6a885f1cf545ac2d7598bff6a534d5e4b53b5c5e6a6058efc272c41"
+    },
+    {
+      "path": "clients/android/res/drawable/uav_icon.xml",
+      "sha256": "e43e46d4d66c12fb87904cbb2084234f77dd9bdc84f63b466de437013b285918"
+    },
+    {
+      "path": "clients/android/res/xml/network_security.xml",
+      "sha256": "7b4f2b439debf1114f5f603ba91b1382cdf8932c1b784e8742b753164d4ebc95"
+    },
+    {
+      "path": "clients/android/settings.gradle",
+      "sha256": "3c89e067317fc1810fbef7adcb9633955dc9fc69c106affa955361d1b6faa982"
+    },
+    {
+      "path": "clients/android/src/dev/manifold/uavconsole/ConsoleActivity.java",
+      "sha256": "eca04a0c44974e3ad20388a96094dfb8d5f83e008a6844986046a81280daa404"
+    },
+    {
+      "path": "clients/android/src/dev/manifold/uavconsole/ConsoleTransport.java",
+      "sha256": "f4575eee0e04338105be71347d24fb56651a81c90ec91e61ae3a51b056d20d7c"
+    },
+    {
+      "path": "clients/mac/assistant_simulator.mjs",
+      "sha256": "5c687b10da3db4eb177e378e10ceb5a93f476d49de693468f0906105cba52746"
+    },
+    {
+      "path": "clients/mac/assistant_tunnel.mjs",
+      "sha256": "071dae58ed8784a87beb913a2210ea78b2d42b1f1d65ee9348caaed8341fc87b"
+    },
+    {
+      "path": "clients/mac/connect_simulator.command",
+      "sha256": "18f4d0c32a0ee9ef77d34483355a5e702622719e18d27a23dd42b151b0661104"
+    },
+    {
+      "path": "clients/mac/install_simulator_services.py",
+      "sha256": "4f356f71ae345b05728f3eda303415eb1e26a4a22072512023c090da1724a7d5"
+    }
+  ]
+}

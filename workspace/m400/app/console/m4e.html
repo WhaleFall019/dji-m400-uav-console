@@ -89,11 +89,16 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border-radius:
       </label>
       <p id="flightHint" class="hint">开始录音后说出指令，停顿后自动识别并执行。</p>
       <p id="benchHint" class="hint" hidden>M400 无桨测试禁止启动电机。可说「降落」请求停机，或点击「强制关闭无桨电机」。</p>
-      <p id="simulationHint" class="hint" hidden>连接 Mac 的 DJI Assistant 2 并开启 M400 仿真后，可语音控制虚拟飞机。仿真状态失效时自动停止后续指令。</p>
+      <p id="simulationHint" class="hint" hidden>连接 Mac 的 DJI Assistant 2 并开启 M400 仿真后，可通过语音调用视觉技能。识别使用真实 FPV 画面，飞行动作在仿真中执行。</p>
       <p id="simulationStatus" class="hint" hidden></p>
       <button id="simulationStop" class="secondary" hidden>停止仿真执行</button>
       <button id="flightStop" class="secondary" hidden>停止后续实机动作</button>
       <span id="micStatus" class="hint">正在检查妙算的 DJI Mic 3…</span>
+      <div id="visionPanel">
+        <h2>人员识别与跟踪</h2>
+        <p id="visionStatus" class="hint">等待视觉执行端</p>
+        <p class="hint">语音说「开启人员识别」「跟踪3号」「向北侦察人员」「停止跟踪」。多人出现时请说出画面中的人员编号。</p>
+      </div>
       <div class="row">
         <button id="record" disabled>开始录音</button>
         <button id="stop" class="secondary" disabled>停止监听</button>
@@ -173,6 +178,34 @@ function radioPost(path, body) {
 }
 let stopRecording;
 let busy = false;
+let visionSession = null;
+let visionSessionMode = "flight";
+window.uavForwardViewChanged = (ready, reason) => {
+  if (ready || !visionSession) return;
+  const mode=visionSessionMode;visionSession=null;
+  recognitionStopPending=true;
+  sdk.vision={...sdk.vision,recognition_active:false,detecting:false,fresh:false,targets:[]};
+  if(window.UavNative?.updateVision)window.UavNative.updateVision(JSON.stringify({...sdk.vision,ui_stop_pending:true}));
+  post(mode==="simulation"?"/api/m400/vision/simulator/stop":"/api/m400/vision/stop","{}")
+    .catch(error=>message(error.message,true));
+  message(reason || "前向视角锁定失效，已请求停止视觉任务。",true);
+};
+let recognitionStopPending = false;
+let visionHeartbeatBusy = false;
+const cameraReplies = new Map();
+window.uavCameraReady = (id, error) => {
+  const callback = cameraReplies.get(id);
+  if (callback) { cameraReplies.delete(id); callback(error); }
+};
+function prepareVisionCamera() {
+  if (!window.UavNative?.prepareVisionCamera) return Promise.resolve();
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2,"0")).join("");
+  return new Promise((resolve,reject) => {
+    const timer = setTimeout(() => { cameraReplies.delete(id); reject(new Error("相机确认超时，视觉任务未提交。")); },8000);
+    cameraReplies.set(id,error => { clearTimeout(timer); error ? reject(new Error(error)) : resolve(); });
+    window.UavNative.prepareVisionCamera(id);
+  });
+}
 let voiceProcessing = false;
 let forcingStop = false;
 let emergencyLanding = false;
@@ -217,6 +250,31 @@ function message(text, error = false) {
   $("message").className = error ? "error" : "";
 }
 
+const visionPhases = {IDLE:"待机",DETECT_STARTING:"正在加载识别",DETECT_READY:"人员识别就绪",
+  DETECT_STOPPED:"识别已关闭",DETECT_ERROR:"识别启动失败",RECON_TURN:"转向侦察方位",
+  RECON_AIM:"调整云台",RECON_SEARCH:"寻找人员",RECON_SWEEP:"左右扫描寻找人员",
+  RECON_LOCKED:"已锁定人员",TRACKING:"正在跟踪",HOLD:"保持位置",COAST:"短时目标丢失",
+  STOPPED:"已停止",target_lost:"目标已丢失，跟踪停止",link_lost:"控制连接超时，任务停止",
+  authority:"控制权已交接",recon_not_found:"未找到稳定人员目标",landed:"已退出视觉飞行任务"};
+
+function updateVision(unavailable, flight) {
+  $("visionPanel").hidden = !flight && $("mode").value !== "simulation";
+  const state = sdk.vision || {};
+  const targets = state.recognition_active && state.detecting && state.fresh ? state.targets || [] : [];
+  $("visionStatus").textContent = state.supported && !state.recognition_active ? "未开始人员识别任务" : state.supported
+    ? `${visionPhases[state.phase] || state.phase || "待机"} · ${targets.length} 个人员目标${state.selected_id && state.selected_id !== "0" ? " · 正在跟踪 " + state.selected_id : ""}${state.error ? " · " + state.error : ""}`
+    : state.error || "等待视觉执行端";
+  if (!state.active) visionSession = null;
+}
+
+async function heartbeatVision() {
+  if (!visionSession || visionHeartbeatBusy || document.hidden) return;
+  visionHeartbeatBusy = true;
+  try { await post(visionSessionMode === "simulation" ? "/api/m400/vision/simulator/ping" : "/api/m400/vision/ping", JSON.stringify({session_id:visionSession})); }
+  catch (error) { visionSession = null; message(error.message, true); }
+  finally { visionHeartbeatBusy = false; }
+}
+
 function update() {
   const recording = Boolean(stopRecording);
   const bench = $("mode").value === "bench";
@@ -224,6 +282,7 @@ function update() {
   const simulation = $("mode").value === "simulation";
   const landing = emergencyLanding || landingRequested || sdk.landing?.active;
   const unavailable = busy || recording || voiceProcessing;
+  updateVision(unavailable || landing, flight);
   $("plan").disabled = unavailable || !$("text").value.trim() || !sdk.simulator?.ready || sdk.simulator?.executing;
   $("record").disabled = unavailable || landing || sdk.mic_status !== "ready" ||
     (flight && (!sdk.ready || sdk.flight_executing)) || (bench && !sdk.bench_voice_ready) || (simulation && !sdk.simulator?.ready);
@@ -273,7 +332,10 @@ function update() {
     const tasks = progress?.active || progress?.steps?.length && !plannedQueue ? progress : plannedQueue;
     const steps = tasks?.steps || [];
     const index = tasks?.index || 0;
-    $("benchCurrent").textContent = "正在执行　" + (tasks?.active && steps[index] ? actionText(steps[index]) : "无");
+    const stages={taking_off:"自动起飞中",target_height:"已完成自动起飞，正在到达指定高度"};
+    const stage = tasks?.active && stages[tasks.stage];
+    $("benchCurrent").textContent = "正在执行　" + (tasks?.active && steps[index] ? (stage || actionText(steps[index])) : "无");
+    if (stage) $("phase").textContent = stage;
     $("benchPending").replaceChildren(...steps.map((step, i) => {
       const item = document.createElement("li");
       item.textContent = actionText(step) + (i < index ? " · 已完成" : tasks.active && i === index ? " · 执行中" : tasks.failed ? " · 已停止" : " · 待执行");
@@ -303,6 +365,11 @@ async function readStatus() {
     const state = await response.json();
     if (request !== statusRequest) return;
     sdk = state;
+    if (recognitionStopPending) {
+      if (sdk.vision?.recognition_active === false) recognitionStopPending = false;
+      else sdk.vision = {...sdk.vision,recognition_active:false,detecting:false,fresh:false,targets:[]};
+    }
+    if (window.UavNative?.updateVision) window.UavNative.updateVision(JSON.stringify({...sdk.vision,ui_stop_pending:recognitionStopPending}));
     if (landingRequested && sdk.flight_state === "ground") {
       landingRequested = false;
       $("phase").textContent = "飞控已确认在地面";
@@ -394,6 +461,8 @@ function clearPlan(keepPhase = false) {
 }
 
 function actionText(step) {
+  if (step.skill === "person_detect") return step.args?.enabled === false ? "停止人员识别" : "人员识别";
+  if (step.skill) return {person_follow:"人员跟踪",directional_recon:"定向侦察",visual_stop:"停止视觉任务"}[step.skill] || step.skill;
   const p = step.params || {};
   const dirs = {forward:"前",backward:"后",left:"左",right:"右",up:"上",down:"下"};
   if (step.action === "relative_move") return `向${dirs[p.direction] || "指定方向"}飞行${p.distance_m == null ? "（距离待补充）" : p.distance_m + " 米"}`;
@@ -414,17 +483,18 @@ async function showVoicePreview(text, current = () => true, mode = $("mode").val
     flight: "/api/m400/flight/plan",
     simulation: "/api/m400/simulator/plan",
   }[mode] || "/api/plan";
-  const preview = await post(endpoint, JSON.stringify({text, mode}));
+  const preview = await post(endpoint, JSON.stringify({text, mode, vision_epoch:sdk.vision?.epoch}));
   if (!current()) return;
   $("modelOutput").hidden = false;
   $("previewInput").textContent = "模型输入　" + preview.input_text;
-  $("modelJson").textContent = preview.plan ? JSON.stringify(preview.plan, null, 2) : preview.raw || "";
+  $("modelJson").textContent = preview.raw || (preview.plan ? JSON.stringify(preview.plan, null, 2) : "");
   $("json").textContent = preview.command;
-  const steps = preview.plan?.steps || [];
+  const executable = preview.flight_plan || preview.simulation_plan;
+  const steps = executable?.plan?.steps || [];
   plannedQueue = {steps, index:0, active:false};
   update();
   $("actionMetric").textContent = steps.length === 1 ? actionText(steps[0]) : steps.length ? `${steps.length} 个动作` : "等待有效指令";
-  $("phase").textContent = preview.plan ? "预演完成" : "预演未通过";
+  $("phase").textContent = executable ? "预演完成" : "无可执行动作，等待新指令";
   message(preview.analysis || "");
   return preview;
 }
@@ -487,12 +557,41 @@ $("emergencyLand").onclick = async () => {
     update();
   }
 };
-async function submitPlan({plan_id, simulation, flight}) {
+async function submitPlan({plan_id, simulation, flight, vision, plan, skill}) {
   if (interrupted) return;
   plannedQueue = null;
   $("phase").textContent = "正在提交";
   message("正在等待 ROS2 服务回执…");
   try {
+    if (vision) {
+      if (skill !== "visual_stop" && !(skill === "person_detect" && plan?.steps?.[0]?.args?.enabled === false)
+          && plan?.steps?.[0]?.action !== "stop_follow") await prepareVisionCamera();
+      const mode = simulation ? "simulation" : "flight";
+      $("phase").textContent = simulation ? "提交仿真视觉技能" : "提交实机视觉技能";
+      const result = await post(simulation ? "/api/m400/simulator/execute" : "/api/m400/flight/execute",
+        JSON.stringify({plan_id, confirmed:true, mode}));
+      if (interrupted) return;
+      if (result.stopped || result.detection_requested && result.enabled === false) {
+        recognitionStopPending = true;
+        sdk.vision = {...sdk.vision,recognition_active:false,detecting:false,fresh:false,targets:[]};
+        if (window.UavNative?.updateVision) window.UavNative.updateVision(JSON.stringify({...sdk.vision,ui_stop_pending:true}));
+        update();
+      } else if (result.detection_requested && result.enabled || result.started) {
+        recognitionStopPending = false;
+        if(window.UavNative?.updateVision)window.UavNative.updateVision(JSON.stringify({ui_recognition_start:true}));
+      }
+      if (result.detection_requested) {
+        $("phase").textContent = result.enabled ? "人员识别启动中" : "人员识别关闭中";
+      } else if (result.started) {
+        visionSession = result.session_id;visionSessionMode = mode;
+        $("phase").textContent = simulation ? "仿真视觉任务执行中" : "视觉任务执行中";
+        message(result.action === "recon" ? "正在定向寻找人员，锁定后进入跟踪。" : "已开始跟踪语音指定的人员。");
+        await heartbeatVision();
+      } else if (result.stopped) {
+        visionSession = null;$("phase").textContent = "已请求停止跟踪";
+      }
+      await readStatus();return;
+    }
     if (flight) {
       $("phase").textContent = "实机执行中";
       message("M400 正在执行任务，等待飞控动作结果…");
@@ -500,8 +599,7 @@ async function submitPlan({plan_id, simulation, flight}) {
       if (interrupted) return;
       $("phase").textContent = "实机任务完成";
       message(`实机已完成 ${result.completed.length} 个动作。`);
-      await readStatus();
-      return;
+      await readStatus();return;
     }
     if (simulation) {
       $("phase").textContent = "仿真执行中";
@@ -535,6 +633,7 @@ $("plan").onclick = () => {
   return run(executeSimulation);
 };
 $("simulationStop").onclick = async () => {
+  if (visionSessionMode === "simulation") visionSession = null;
   try {
     await post("/api/m400/simulator/stop", "{}");
     message("已请求停止仿真执行。");
@@ -1005,6 +1104,7 @@ if (location.hash === "#simulation") {
 }
 readStatus();
 setInterval(readStatus, 750);
+setInterval(heartbeatVision, 800);
 </script>
 </body>
 </html>

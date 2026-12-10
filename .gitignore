@@ -2,3 +2,13 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+._*
+local.properties
+*.apk
+*.gguf
+*.engine
+*.p12
+*.keystore
+clients/android/.gradle/
+clients/android/build/
