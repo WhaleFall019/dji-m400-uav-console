@@ -3,6 +3,7 @@
 #include <string>
 
 #include "VehicleBase.h"
+#include "UplinkGuard.h"
 #include "dji_flight_controller.h"
 #include "dji_network_rtk.h"
 #include "dji_typedef.h"
@@ -35,9 +36,11 @@ public:
    * 飞行控制
    *******************************************************/
   bool IsFlightCtrlReady(void) { return flightCtrlReady_; }
+  bool UplinkBlocked() const override { return uplink_.Blocked(); }
   int64_t StartFlightControl(void);
   int64_t StopFlightControl(void);
   int64_t FlightControlTakeoff(void);
+  int64_t FlightControlBrake() override;
   int64_t FlightControlLanding(void);
   uint64_t LastFlightControlError() const override { return lastFlightControlError_; }
   std::atomic<uint64_t> lastFlightControlError_{0};
@@ -132,6 +135,9 @@ private:
   int64_t InitVehicleSubscription(void);
 
 private:
+  UplinkGuard uplink_;
+  int64_t SendJoystick(T_DjiFlightControllerJoystickCommand command);
+  void RecordControlResult(T_DjiReturnCode code);
   bool gimbalReady_ = false;
   bool fcSubscriptionReady_ = false;
   bool flightCtrlReady_ = false;

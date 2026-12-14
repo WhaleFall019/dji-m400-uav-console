@@ -76,16 +76,22 @@ PHASE_REQUESTS = {
     "land": re.compile(r"降落(?!点|位置|高度|参数|条件)|落地(?!点|位置)|落回地面|着陆(?!点|位置)"),
     "return_home": re.compile(r"返航|返回起飞点"),
 }
+IDLE_REQUESTS = {
+    'hover': re.compile(r'悬停|停住|停在(?:原地|空中)|原地停留|保持(?:当前位置|位置|高度)|停(?:留)?(?=[零〇一二两三四五六七八九十百点\d.]+秒)'),
+    'wait': re.compile(r'等待|等(?=[零〇一二两三四五六七八九十百点\d.]+秒)|停留'),
+}
+SCOPED_REQUESTS = {**PHASE_REQUESTS, **IDLE_REQUESTS}
 NON_REQUEST_PREFIX = re.compile(
     r"(?:不要|不用|不必|不需要|无需|禁止|切勿|不能|不可|别|不|已经|已)"
-    r"(?:(?:再|先|自动|自行|擅自|执行|进行|完成|让|无人机|飞机|从|地面|了|和|或|及|以及|并且|并|、)|起飞|升空|离地|升起|降落|落地|着陆)*$"
+    r"(?:(?:再|先|自动|自行|擅自|执行|进行|完成|让|无人机|飞机|从|地面|了|和|或|及|以及|并且|并|、)|起飞|升空|离地|升起|降落|落地|着陆|悬停|等待|停留)*$"
 )
 
 
 def requested_flight_phase(action, text):
     spoken = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
     return any(not NON_REQUEST_PREFIX.search(spoken[:match.start()])
-               for match in PHASE_REQUESTS[action].finditer(spoken))
+               and not (action in IDLE_REQUESTS and re.search(r'(?:停止|取消|结束|退出|关闭)(?:当前的?)?$',spoken[:match.start()]))
+               for match in SCOPED_REQUESTS[action].finditer(spoken))
 
 
 def flight_phases(steps):
@@ -119,7 +125,8 @@ def stop_calls():
     return {'type':'array','items':{'anyOf':[detect,nodes[-1]]},'minItems':1,'maxItems':1}
 
 
-def step_list(depth, numeric_params=True):
+def step_list(depth, numeric_params=True, requested=None):
+    allowed = lambda name: requested is None or name not in SCOPED_REQUESTS or name in requested
     def action_node(names, fields=None):
         properties = {"action": {"type": "string", "enum": names}}
         if not set(names) <= {'takeoff','land','return_home','relative_move','hover','wait','rotate'}:
@@ -130,11 +137,11 @@ def step_list(depth, numeric_params=True):
             }
         return {"type": "object", "properties": properties, "required": ["action"], "additionalProperties": False}
 
-    items = [action_node([name]) for name in ACTION_LABELS if name not in PARAMETER_FIELDS and name not in {'follow','recon','stop_follow'}]+call_nodes()
-    items.extend(action_node([name], fields if numeric_params else {k:v for k,v in fields.items() if v['type']=='string'})
-                 for name, fields in PARAMETER_FIELDS.items() if name not in {'follow','recon'})
+    items = [action_node([name]) for name in ACTION_LABELS if name not in PARAMETER_FIELDS and name not in {'follow','recon','stop_follow'} and allowed(name)]+call_nodes()
+    items.extend(action_node([name], fields if numeric_params else {k:v for k,v in fields.items() if v['type']=='string' or k=='heading_deg'})
+                 for name, fields in PARAMETER_FIELDS.items() if name not in {'follow','recon'} and allowed(name))
     if depth:
-        children = step_list(depth - 1, numeric_params)
+        children = step_list(depth - 1, numeric_params, requested)
         required_children = {**children, "minItems": 1}
         branches = {"if": text_field(180), "then": required_children, "else": children}
         items.extend((
@@ -159,7 +166,8 @@ def request_plan(text, feedback="", *, attempt=0, basic=False):
             "type": "json_object",
             "schema": {
                 "type": "object",
-                "properties": {"steps": stop_calls() if stop_only_request(text) else step_list(0 if basic else MAX_CONDITION_DEPTH, has_explicit_number(text))},
+                "properties": {"steps": stop_calls() if stop_only_request(text) else step_list(0 if basic else MAX_CONDITION_DEPTH, has_explicit_number(text),
+                    {action for action in SCOPED_REQUESTS if requested_flight_phase(action,text)})},
                 "required": ["steps"],
                 "additionalProperties": False,
             },
@@ -254,7 +262,7 @@ def describe_steps(steps, issues, indent=""):
         lines.extend(f"{indent}   {field}" for field in parameter_lines(params))
         if action in {"navigate", "check_route"}:
             issues.add("航点和航线尚未通过实机地图验证。")
-        if action not in DIRECT_REQUEST and action not in MOTION_STATES and action not in {'follow','recon','stop_follow'}:
+        if action not in DIRECT_REQUEST and action not in MOTION_STATES and action not in {'follow','recon','stop_follow','return_home'}:
             issues.add(f"「{label}」未接入此控制台的自动执行。")
     return lines
 
@@ -281,13 +289,13 @@ def filter_model_steps(steps, requested, discarded, depth=MAX_CONDITION_DEPTH, p
         reason = None
         if not valid_steps([step], depth):
             reason = "动作、技能或参数格式无效"
-        elif step.get("action") in PHASE_REQUESTS and step["action"] not in requested:
+        elif step.get("action") in SCOPED_REQUESTS and step["action"] not in requested:
             reason = "原话未要求此动作"
         elif only_stop and not (step.get('skill')=='visual_stop'
                                 or step.get('skill')=='person_detect' and step['args'].get('enabled') is False
                                 or step.get('action')=='stop_follow'):
             reason = "停止视觉任务口令不得执行其他动作"
-        elif not numeric_params and any(type(value) in (int,float) for value in step.get('params',{}).values()):
+        elif not numeric_params and any(k!='heading_deg' and type(value) in (int,float) for k,value in step.get('params',{}).items()):
             reason = "原话没有明确数值，丢弃模型补造参数的动作"
         if reason:
             discarded.append({"path": location, "step": original, "reason": reason})
@@ -307,9 +315,10 @@ def render_plan(raw, text):
             "plan": None, "mode": "preview", "command": "模型返回的结构化计划无效。",
             "analysis": "计划必须包含 steps 数组及符合 Schema 的节点。", "direct_action": None, "retry": True,
         }
-    requested_phases = {action for action in PHASE_REQUESTS if requested_flight_phase(action, text)}
+    requested = {action for action in SCOPED_REQUESTS if requested_flight_phase(action, text)}
+    requested_phases = requested & PHASE_REQUESTS.keys()
     discarded = []
-    steps = filter_model_steps(plan["steps"], requested_phases, discarded,
+    steps = filter_model_steps(plan["steps"], requested, discarded,
                               numeric_params=has_explicit_number(text), only_stop=stop_only_request(text))
     plan = {"steps": steps}
     dropped = {"discarded_steps": discarded} if discarded else {}

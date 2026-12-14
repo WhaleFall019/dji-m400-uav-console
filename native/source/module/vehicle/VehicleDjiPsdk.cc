@@ -20,6 +20,7 @@
 #include "dji_fc_subscription.h"
 #include "dji_gimbal_manager.h"
 #include "dji_psdk/dji_psdk_api.h"
+#include "dji_psdk/JoystickWrite.h"
 
 #define RAD2DEG(x) ((x) * 180.0 / M_PI)
 #define DEG2RAD(x) ((x) * M_PI / 180.0)
@@ -45,6 +46,7 @@ VoiceTopic<T_DjiFcSubscriptionDisplaymode> voiceMode;
 VoiceTopic<T_DjiFcSubscriptionPositionFused> voicePosition;
 VoiceTopic<T_DjiFcSubscriptionAltitudeFused> voiceAltitude;
 VoiceTopic<T_DjiFcSubscriptionQuaternion> voiceAttitude;
+VoiceTopic<T_DjiFcSubscriptionVelocity> voiceVelocity;
 VoiceTopic<T_DjiFcSubscriptionGimbalAngles> visualGimbal;
 uint32_t voiceLandings = 0;
 std::atomic<uint32_t> voiceControlLosses{0};
@@ -189,11 +191,28 @@ int64_t VehicleDjiPsdk::StartApplication(void) {
     MAICRO_ERROR("start sdk application error, 0x%08llX", returnCode);
     return -1;
   }
+  if (flightCtrlReady_) {
+    // Deployment can exercise the recovery path once while grounded, with
+    // no authority change. Normal startup does not request a probe.
+    if (std::getenv("UAV_VERIFY_UPLINK_ON_START")) uplink_.Trip();
+    uplink_.Start([this] {
+      VoiceFlightTelemetry state{};
+      if (!ReadVoiceFlightTelemetry(state)) return false;
+      E_DjiFlightControllerGoHomeAltitude altitude{};
+      const auto start = VoiceClock::now();
+      const auto rc = DjiFlightController_GetGoHomeAltitude(&altitude);
+      const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(VoiceClock::now() - start).count();
+      const bool ok = !rc && ms < 500 && ReadVoiceFlightTelemetry(state);
+      MAICRO_INFO("PSDK_UPLINK_PROBE read=go_home_altitude code=0x%08llX ms=%lld ok=%d", rc, (long long)ms, int(ok));
+      return ok;
+    });
+  }
   MAICRO_INFO("start sdk application success");
   return 0;
 }
 
 void VehicleDjiPsdk::DeInitVehicleObject(void) {
+  uplink_.Stop();
   if (flightCtrlReady_) {
     DjiFlightController_AntiRegisterOpenMisInfoCallBack();
     DjiFlightController_DeInit();
@@ -270,12 +289,21 @@ int64_t VehicleDjiPsdk::SetGimbalMode(E_MaicroMountPosition pos,
 /******************************************************
  * 飞行控制
  *******************************************************/
+void VehicleDjiPsdk::RecordControlResult(T_DjiReturnCode code) {
+  lastFlightControlError_ = code;
+  if (code == DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT) uplink_.Trip();
+}
+
 int64_t VehicleDjiPsdk::StartFlightControl(void) {
+  if (UplinkBlocked()) {
+    MAICRO_WARN("PSDK_UPLINK_BLOCKED authority request skipped");
+    return -1;
+  }
   uint64_t before;
   { std::lock_guard<std::mutex> lock(authorityMutex); before=authoritySequence; }
   T_DjiReturnCode returnCode =
       DjiFlightController_ObtainJoystickCtrlAuthority();
-  lastFlightControlError_ = returnCode;
+  RecordControlResult(returnCode);
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Obtain joystick authority failed, error code: 0x%08llX",
                  returnCode);
@@ -284,6 +312,7 @@ int64_t VehicleDjiPsdk::StartFlightControl(void) {
   { std::lock_guard<std::mutex> lock(authorityMutex);
     if (authoritySequence==before) observedOwner=-1;
   }
+  uplink_.AuthorityConfirmed();
   MAICRO_INFO("Obtain joystick authority success");
   return 0;
 }
@@ -301,24 +330,34 @@ FlightControlOwner VehicleDjiPsdk::ControlOwnerSnapshot() const {
 int64_t VehicleDjiPsdk::StopFlightControl(void) {
   T_DjiReturnCode returnCode =
       DjiFlightController_ReleaseJoystickCtrlAuthority();
+  RecordControlResult(returnCode);
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Release joystick authority failed, error code: 0x%08llX",
                  returnCode);
-    return -1;
+    return static_cast<int64_t>(returnCode);
   }
+  uplink_.AuthorityConfirmed();
   MAICRO_INFO("Release joystick authority success");
   return 0;
 }
 
 int64_t VehicleDjiPsdk::FlightControlTakeoff(void) {
   T_DjiReturnCode returnCode = DjiFlightController_StartTakeoff();
-  lastFlightControlError_ = returnCode;
+  RecordControlResult(returnCode);
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Request to take off failed, error code: 0x%08llX",
                  returnCode);
     return -1;
   }
   return 0;
+}
+
+int64_t VehicleDjiPsdk::FlightControlBrake() {
+  VoiceFlightTelemetry state{};
+  if(!ReadVoiceFlightTelemetry(state) || state.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return -1;
+  const auto code=DjiFlightController_ExecuteEmergencyBrakeAction();
+  RecordControlResult(code);
+  return code==DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS?0:-1;
 }
 
 int64_t VehicleDjiPsdk::FlightControlStartGroundMotors() {
@@ -337,6 +376,7 @@ int64_t VehicleDjiPsdk::FlightControlStopGroundMotors() {
 
 int64_t VehicleDjiPsdk::FlightControlLanding(void) {
   T_DjiReturnCode returnCode = DjiFlightController_StartLanding();
+  RecordControlResult(returnCode);
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Start landing failed, error code: 0x%08llX", returnCode);
     return -1;
@@ -346,6 +386,7 @@ int64_t VehicleDjiPsdk::FlightControlLanding(void) {
 
 int64_t VehicleDjiPsdk::FlightControlConfirmLanding(void) {
   T_DjiReturnCode returnCode = DjiFlightController_StartConfirmLanding();
+  RecordControlResult(returnCode);
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Start confirm landing failed, error code: 0x%08llX",
                  returnCode);
@@ -356,6 +397,7 @@ int64_t VehicleDjiPsdk::FlightControlConfirmLanding(void) {
 
 int64_t VehicleDjiPsdk::FlightControlGoHome(void) {
   T_DjiReturnCode returnCode = DjiFlightController_StartGoHome();
+  RecordControlResult(returnCode);
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Start go home failed, error code: 0x%08llX", returnCode);
     return -1;
@@ -433,8 +475,6 @@ int64_t VehicleDjiPsdk::SetVelocityControlGround(void) {
 
 int64_t VehicleDjiPsdk::FeedVelocityVector(float32_t x, float32_t y,
                                            float32_t z, float32_t yaw) {
-  T_DjiReturnCode returnCode;
-
   // 限幅, 平移保持小速度: 水平 3 m/s, 垂直 2 m/s, 航向 30 deg/s
   float32_t speedX = fabs(x) < 3 ? x : (x > 0 ? 3 : -3);
   float32_t speedY = fabs(y) < 3 ? y : (y > 0 ? 3 : -3);
@@ -443,14 +483,27 @@ int64_t VehicleDjiPsdk::FeedVelocityVector(float32_t x, float32_t y,
 
   T_DjiFlightControllerJoystickCommand joystickCommand = {speedX, speedY,
                                                           speedZ, rateYaw};
-  returnCode = DjiFlightController_ExecuteJoystickAction(joystickCommand);
-  if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    MAICRO_DEBUG("execute joy stick action failed, error code: 0x%08X",
-                 returnCode);
-    return -1;
-  }
+  return SendJoystick(joystickCommand);
+}
 
-  return 0;
+int64_t VehicleDjiPsdk::SendJoystick(T_DjiFlightControllerJoystickCommand command) {
+  // A zero setpoint and release must remain possible after a failed write.
+  if (UplinkBlocked() && (command.x || command.y || command.z || command.yaw)) return -1;
+  const auto start = VoiceClock::now();
+  JoystickWrite write;
+  const auto code = DjiFlightController_ExecuteJoystickAction(command);
+  const auto us = std::chrono::duration_cast<std::chrono::microseconds>(VoiceClock::now() - start).count();
+  RecordControlResult(code);
+  if (write.failed || us >= JoystickWrite::stallBudgetMs * 1000) {
+    uplink_.Trip();
+    MAICRO_ERROR("PSDK_JOYSTICK_STALL us=%lld sdk_code=0x%08llX write_failed=%d",
+                 (long long)us, code, int(write.failed));
+    return code ? static_cast<int64_t>(code) : -1;
+  }
+  if (us >= JoystickWrite::slowWarnMs * 1000) {
+    MAICRO_WARN("PSDK_JOYSTICK_SLOW us=%lld sdk_code=0x%08llX", (long long)us, code);
+  }
+  return static_cast<int64_t>(code);
 }
 
 int64_t VehicleDjiPsdk::FeedVoiceFlightVelocityVector(
@@ -466,8 +519,7 @@ int64_t VehicleDjiPsdk::FeedVoiceFlightVelocityVector(
   z = std::max(-5.0f, std::min(5.0f, z));
   yaw = std::max(-30.0f, std::min(30.0f, yaw));
   T_DjiFlightControllerJoystickCommand command = {x, y, z, yaw};
-  const T_DjiReturnCode result = DjiFlightController_ExecuteJoystickAction(command);
-  return result == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS ? 0 : -1;
+  return SendJoystick(command);
 }
 
 /*******************************************************
@@ -584,6 +636,12 @@ bool VehicleDjiPsdk::ReadVoiceFlightTelemetry(VoiceFlightTelemetry &out) {
   out.position = {RAD2DEG(pos.longitude), RAD2DEG(pos.latitude), pos.altitude,
                   pos.visibleSatelliteNumber};
   out.altitude = voiceAltitude.data;
+  out.attitudeMonoNs=std::chrono::duration_cast<std::chrono::nanoseconds>(voiceAttitude.received.time_since_epoch()).count();
+  out.velocityValid=voiceVelocity.Fresh(now) && voiceVelocity.data.health==DJI_FC_SUBSCRIPTION_DATA_HEALTH
+      && std::isfinite(voiceVelocity.data.data.x) && std::isfinite(voiceVelocity.data.data.y) && std::isfinite(voiceVelocity.data.data.z);
+  out.velocityHealth=voiceVelocity.data.health;
+  out.velocityNorth=voiceVelocity.data.data.x;out.velocityEast=voiceVelocity.data.data.y;out.velocityUp=voiceVelocity.data.data.z;
+  out.velocityMonoNs=std::chrono::duration_cast<std::chrono::nanoseconds>(voiceVelocity.received.time_since_epoch()).count();
   out.landings = voiceLandings;
   return true;
 }
@@ -759,6 +817,9 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
       {DJI_FC_SUBSCRIPTION_TOPIC_POSITION_FUSED,
        DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, "position fused", true,
        OnVoiceTopic<T_DjiFcSubscriptionPositionFused, &voicePosition>},
+      {DJI_FC_SUBSCRIPTION_TOPIC_VELOCITY,
+       DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ,"velocity (diagnostic)",false,
+       OnVoiceTopic<T_DjiFcSubscriptionVelocity,&voiceVelocity>},
       {DJI_FC_SUBSCRIPTION_TOPIC_ALTITUDE_FUSED,
        DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, "altitude fused", true,
        OnVoiceTopic<T_DjiFcSubscriptionAltitudeFused, &voiceAltitude>},

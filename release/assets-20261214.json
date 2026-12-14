@@ -1,0 +1,32 @@
+{
+  "tag": "v2026.12.14-manifold",
+  "device": "192.168.77.2",
+  "source_of_truth": "actual running device files",
+  "declared_build_id": "0.8.17-uplink-db4d65f24107",
+  "actual_native_binary_sha256": "08949460e754f049ce6ad34d9b4056c14a932d371d284aaf9c558a7a159eb920",
+  "actual_native_source": "/home/dji/box/workspace/m400/.psdk-clean-20261214/source",
+  "files_verified": 391,
+  "redacted_files": 2,
+  "assets": [
+    {
+      "file": "manifold-device-source-20261214.tar.gz",
+      "bytes": 86770038,
+      "sha256": "f694d2d9fc0febac8d3eea454a3fcaa9d4fd36fcfb4fbecd4c7a8c85460189e4",
+      "url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.14-manifold/manifold-device-source-20261214.tar.gz"
+    },
+    {
+      "file": "m3_widget_gimbal-aarch64-psdk3.17.0-20261214",
+      "bytes": 5850456,
+      "sha256": "08949460e754f049ce6ad34d9b4056c14a932d371d284aaf9c558a7a159eb920",
+      "url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.14-manifold/m3_widget_gimbal-aarch64-psdk3.17.0-20261214"
+    },
+    {
+      "file": "current-deployment-files-20261214.json",
+      "bytes": 221395,
+      "sha256": "668ddbf41e58516312c78259350d517d9aff83d39466d314480c0364ecbee083",
+      "url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.14-manifold/current-deployment-files-20261214.json"
+    }
+  ],
+  "model_manifest": "release/models-20261214.json",
+  "controller_apk_included": false
+}

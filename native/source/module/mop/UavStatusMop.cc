@@ -1,4 +1,5 @@
 #include "mop/UavStatusMop.h"
+#include "mop/MopTransportTrace.h"
 
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -17,7 +18,7 @@ constexpr char kStatusRequest[] = "GET /api/m4e/status HTTP/1.0\r\n"
                                  "Host: 127.0.0.1:18104\r\nConnection: close\r\n\r\n";
 constexpr char kUnavailable[] = "{\"error\":\"console_unavailable\"}\n";
 
-std::string ReadLocalStatus(const std::string &rpc = "") {
+std::string ReadLocalStatus(const std::string &rpc, const MopTransportTrace &trace) {
   const int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) return kUnavailable;
   struct Socket {
@@ -35,6 +36,7 @@ std::string ReadLocalStatus(const std::string &rpc = "") {
   const std::string request = rpc.empty() ? kStatusRequest :
       "POST /api/m400/radio HTTP/1.0\r\nHost: 127.0.0.1:18104\r\n"
       "Origin: http://127.0.0.1:18104\r\nContent-Type: application/json\r\n"
+      "X-UAV-Exchange: " + trace.exchangeId + "\r\nX-UAV-RPC: " + trace.rpcId + "\r\n"
       "Connection: close\r\nContent-Length: " + std::to_string(rpc.size()) + "\r\n\r\n" + rpc;
   size_t offset = 0;
   while (offset < request.size()) {
@@ -121,24 +123,38 @@ void UavStatusMop::Serve() {
 void UavStatusMop::ReplyToRequests(T_DjiMopChannelHandle client) {
   std::string line;
   uint8_t packet[8192];
+  int64_t firstFragment=0;
+  static uint64_t exchangeSequence=0;
   while (running_) {
     uint32_t received = 0;
     const auto result = DjiMopChannel_RecvData(client, packet, sizeof(packet), &received);
     if (result == DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT) continue;
     if (result != kOk || received == 0 || received > sizeof(packet) || line.size() + received > 8192) return;
+    if(line.empty())firstFragment=MopTransportTrace::Now();
     line.append(reinterpret_cast<const char *>(packet), received);
     if (line.find('\n') == std::string::npos) continue;
+    MopTransportTrace trace(++exchangeSequence);
+    trace.firstFragment=firstFragment;
     std::string rpc;
     if (line != "UAV_STATUS\n") {
       if (line.compare(0, 8, "UAV_RPC ") != 0 || line.back() != '\n' ||
           line.find('\n') != line.size() - 1) return;
       rpc = line.substr(8, line.size() - 9);
+      trace.rpcId=MopTransportTrace::Id(rpc,"id");
+      trace.requestTrace=MopTransportTrace::Id(rpc,"trace_id");
     }
     line.clear();
-    auto reply = ReadLocalStatus(rpc);
+    trace.httpStart=MopTransportTrace::Now();
+    auto reply = ReadLocalStatus(rpc,trace);
+    trace.httpEnd=MopTransportTrace::Now();
+    trace.encodeStart=MopTransportTrace::Now();
+    reply=trace.AddMetadata(reply);
+    trace.sendStart=MopTransportTrace::Now();
     uint32_t sent = 0;
-    if (DjiMopChannel_SendData(client, reinterpret_cast<uint8_t *>(&reply[0]),
-            reply.size(), &sent) != kOk || sent != reply.size()) return;
+    const auto sentResult=DjiMopChannel_SendData(client, reinterpret_cast<uint8_t *>(&reply[0]),reply.size(),&sent);
+    trace.sendEnd=MopTransportTrace::Now();
+    trace.Finish(reply,sentResult==kOk && sent==reply.size(),sent);
+    if(sentResult!=kOk || sent!=reply.size())return;
   }
 }
 }  // namespace maicro

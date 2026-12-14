@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from diagnostics.trace import span
 import sys
 from secrets import token_hex
 
@@ -101,11 +102,12 @@ class Ros2PlanClient:
 
     def _run(self, arguments, data=None):
         try:
-            process = subprocess.run(
-                [self.python, "-m", "ros_bridge.json_to_ros2", *arguments],
-                cwd=self.app_dir, input=data, capture_output=True,
-                text=True, timeout=6, check=False,
-            )
+            with span('ros.status.probe' if arguments == ['--status'] else 'ros.cli.command'):
+                process = subprocess.run(
+                    [self.python, "-m", "ros_bridge.json_to_ros2", *arguments],
+                    cwd=self.app_dir, input=data, capture_output=True,
+                    text=True, timeout=6, check=False,
+                )
         except (OSError, subprocess.TimeoutExpired) as error:
             raise BridgeError("调用 ROS2 程序时未收到回执。") from error
         if process.returncode != 0:
@@ -121,14 +123,15 @@ class Ros2PlanClient:
 
     def status(self):
         state = self.telemetry.status()
-        discovered = {}
-        if state.get("sdk_ready") is True and state.get("telemetry_ready") is True:
-            try:
-                discovered = self._run(["--status"])
-            except BridgeError:
-                pass
+        from .bridge_health import read_health
+        from diagnostics.trace import event,current_id
+        discovered=read_health(getattr(self.telemetry,'path',self.app_dir/'control-ipc/psdk.sock'))
+        event('ros.status.cached',task_file=bool(current_id()),source=discovered['ros_status_source'],
+              age_ms=discovered['ros_status_age_ms'],ready=discovered['ros2_ready'])
         return {
             **state,
+            "ros_status_source":discovered["ros_status_source"],
+            "ros_status_age_ms":discovered["ros_status_age_ms"],
             "ros2_ready": discovered.get("ros2_ready") is True,
             "bench_ros2_ready": discovered.get("bench_ros2_ready") is True,
             "bench_voice_ros2_ready": discovered.get("bench_voice_ros2_ready") is True,

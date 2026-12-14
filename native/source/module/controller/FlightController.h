@@ -128,8 +128,9 @@ class FlightController : public VisualFlightContext {
   // 投递命令(线程安全, 非阻塞)
   void PostCmd(FlightCmd cmd);
   bool PostRosCommand(FlightCmd cmd);
-  uint64_t PostSimulationTakeoff(bool simulated = true);
-  std::string SimulationTakeoffStatus(uint64_t generation);
+  uint64_t PostSimulationTakeoff(bool simulated = true, double targetHeightM = 0, const std::string &traceId = "");
+  std::string SimulationTakeoffStatus(uint64_t generation,const std::string &traceId = "");
+  bool HasActiveTakeoff();
   RosMotion &Motion() { return motion_; }
   TaskWorker &Worker() override { return worker_; }
   VehicleBase *Vehicle() override { return vehicle_; }
@@ -216,7 +217,9 @@ class FlightController : public VisualFlightContext {
 
  private:
   void Execute(int cmd);
-  bool DoTakeoff(bool *controlObtained = nullptr, bool climbToTargetHeight = true);
+  bool DoTakeoff(bool *controlObtained = nullptr, bool climbToTargetHeight = true,
+                 double targetAltitude = 0, bool limitHeight = false, double originAltitude = 0,
+                 const std::string &traceId = "");
   void ExecuteVoiceFlight(FlightCmd cmd);
   const char *DoVoiceFlight(FlightCmd cmd, uint32_t landings);
   const char *MoveVoiceFlight(const VoiceFlightTelemetry &origin, double north,
@@ -264,8 +267,14 @@ class FlightController : public VisualFlightContext {
   std::mutex simulationMutex_;
   uint64_t simulationGeneration_ = 0;
   std::string simulationPhase_ = "idle";
+  double simulationTargetHeightM_=0,simulationOriginAltitude_=0;
+  std::string simulationTraceId_;
+  bool simulationHeightLimitFailed_=false;
   uint64_t simulationCode_ = 0;
   std::string simulationReason_ = "idle";
+  int64_t simulationQueuedNs_=0,simulationWorkerNs_=0,simulationAuthorityNs_=0;
+  int64_t simulationCommandNs_=0,simulationAirborneNs_=0,simulationAutoFinishedNs_=0,simulationFinishedNs_=0;
+  void RecordTakeoffTiming(const char *stage);
   E_MaicroFlightStatus GetStatus(void);
   uint8_t GetDisplayMode(void);
   void Notify(const char *fmt, ...);

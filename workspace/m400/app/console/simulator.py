@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from secrets import token_urlsafe
 import subprocess
+import os
+from diagnostics.trace import current_id, event, span
 from threading import Lock
 from time import monotonic
 
@@ -11,6 +13,7 @@ from ros_bridge.psdk_client import BridgeError
 from ros_bridge.simulator_client import SimulationError
 from ros_bridge.simulator_guard import simulator_state
 from .sequence_queue import SequenceQueue, collect_sequence
+from .ros_worker import RosWorker
 from .plan_filter import NoExecutableActions, filter_basic_plan
 
 
@@ -25,6 +28,7 @@ class Simulator:
         self.active = False
         self.cancelled = False
         self.queue = SequenceQueue()
+        self.worker = RosWorker(self.python,self.app,'simulation')
 
     def status(self):
         try:
@@ -53,7 +57,13 @@ class Simulator:
             self.pending[key] = (deepcopy(plan), state['session_id'], now + 90)
         return {'plan_id': key, 'plan': plan, 'simulation': True, 'label': '执行仿真', 'discarded_steps': discarded}
 
+    def discard(self, key):
+        with self.lock:
+            removed = self.pending.pop(key,None)
+            if removed is not None and not self.pending and not self.active:self.queue.clear()
+
     def execute(self, request):
+        event('flight.execute.start', execution_mode='simulation', plan_id=request.get('plan_id'))
         if request.get('mode') != 'simulation' or request.get('confirmed') is not True:
             raise SimulationError('请在仿真模式提交指令。')
         key = request.get('plan_id')
@@ -76,9 +86,13 @@ class Simulator:
                     raise SimulationError('停止并降落正在执行，请等待飞控确认落地。')
                 if self.cancelled:
                     raise SimulationError('仿真执行已停止。')
-                process = subprocess.Popen([self.python, '-m', 'ros_bridge.simulator_client'],
-                                           cwd=self.app, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                           stderr=subprocess.PIPE, text=True)
+                with span('flight.process.spawn'):
+                    process=self.worker.start()
+                    if process is None:
+                        process = subprocess.Popen([self.python, '-m', 'ros_bridge.simulator_client'],
+                                                   cwd=self.app, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                   stderr=subprocess.PIPE, text=True,
+                                                   env=dict(os.environ,UAV_TRACE_ID=current_id(),UAV_COMPONENT='simulator_client'))
                 self.process = process
             try:
                 output, errors = collect_sequence(process, {'plan': plan, 'session_id': session_id}, self.queue, 420)
@@ -95,6 +109,8 @@ class Simulator:
             succeeded = True
             return result
         finally:
+            event('flight.execute.end', execution_mode='simulation', plan_id=key,
+                  outcome='ok' if succeeded else 'error')
             if not succeeded:
                 self.queue.finish(False)
             with self.lock:

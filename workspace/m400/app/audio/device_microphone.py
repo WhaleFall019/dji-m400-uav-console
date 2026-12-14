@@ -7,6 +7,9 @@ import sys
 from pathlib import Path
 from select import select
 from threading import Lock
+from uuid import uuid4
+from time import monotonic_ns
+from diagnostics.trace import event
 
 from .mic3_usb_capture import RATE as USB_AUDIO_RATE
 
@@ -82,6 +85,7 @@ class DeviceMicrophone:
             handler.respond(409, {"error": "妙算上的 DJI Mic 3 正在录音。"})
             return
         process = None
+        session=uuid4().hex
         try:
             raw_device = self.raw_receiver()
             alsa_device = self.input_device() if raw_device is None else None
@@ -105,6 +109,7 @@ class DeviceMicrophone:
             try:
                 process = subprocess.Popen(
                     command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                    env=dict(os.environ,UAV_AUDIO_SESSION=session,UAV_COMPONENT='audio_usb'),
                 )
                 fd = process.stdout.fileno()
                 first = os.read(fd, 4096) if select([fd], [], [], 3)[0] else b""
@@ -113,6 +118,9 @@ class DeviceMicrophone:
             if not first:
                 handler.respond(503, {"error": "妙算无法打开 DJI Mic 3 的音频输入。"})
                 return
+            event('audio.capture_ready',trace_id=session,audio_session_id=session,
+                  node=str(raw_device or alsa_device),sample_rate=rate,format=audio_format,
+                  process_pid=process.pid,first_pcm_mono_ns=monotonic_ns())
             handler.close_connection = True
             handler.connection.settimeout(4)
             handler.send_response(200)
@@ -120,6 +128,7 @@ class DeviceMicrophone:
             handler.send_header("Cache-Control", "no-store")
             handler.send_header("X-Audio-Sample-Rate", str(rate))
             handler.send_header("X-Audio-Format", audio_format)
+            handler.send_header('X-Audio-Session',session)
             handler.send_header("Connection", "close")
             handler.end_headers()
             handler.wfile.write(first)
@@ -132,6 +141,7 @@ class DeviceMicrophone:
             # The browser closes the connection when recording ends.
             pass
         finally:
+            event('audio.capture_closed',trace_id=session,audio_session_id=session)
             try:
                 if process is not None:
                     process.terminate()

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from .voice_correction import correct_transcript
+from diagnostics.trace import event, span
 CODECS = Path("/workspace/m400/app/asr-runtime")
 SAMPLE_RATE = 16000
 COMMAND = re.compile(
@@ -45,6 +46,7 @@ class SpeechRecognizer:
 
     def transcribe(self, audio):
         began = time.perf_counter()
+        event('asr.start', bytes=len(audio))
         decoded = subprocess.run([
             str(CODECS / "bin/ffmpeg"), "-v", "error", "-nostdin", "-protocol_whitelist", "pipe",
             "-i", "pipe:0", "-map", "0:a:0", "-t", "30",
@@ -52,6 +54,7 @@ class SpeechRecognizer:
         ], input=audio, capture_output=True, timeout=12)
         if decoded.returncode or not decoded.stdout:
             raise ValueError("音频无法解码，请重新录音或选择常用格式的音频。")
+        event('asr.audio_decoded', duration_ms=round((time.perf_counter()-began)*1000,3))
         pcm = array("f")
         pcm.frombytes(decoded.stdout)
         power = sum(value * value for value in pcm) / len(pcm)
@@ -62,7 +65,8 @@ class SpeechRecognizer:
         if peak:
             stream = self.recognizer.create_stream()
             stream.accept_waveform(SAMPLE_RATE, list(pcm))
-            self.recognizer.decode_stream(stream)
+            with span('asr.inference'):
+                self.recognizer.decode_stream(stream)
             raw_text = stream.result.text
         transcript = raw_text.strip()
         matched, corrections = match_command(transcript, self.command_aliases)
@@ -83,6 +87,8 @@ class SpeechRecognizer:
             "seconds": round(elapsed, 3),
         }
         print("PARAFORMER_ASR " + json.dumps(result, ensure_ascii=False), flush=True)
+        event('asr.end', text=raw_text,corrected_text=corrected,corrections=corrections,
+              duration_ms=result['elapsed_ms'],audio_ms=result['audio_ms'],rms_dbfs=result['rms_dbfs'],peak_dbfs=result['peak_dbfs'])
         if not peak:
             raise ValueError("录音没有音频信号。")
         if not transcript:

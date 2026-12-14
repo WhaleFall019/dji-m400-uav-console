@@ -40,6 +40,7 @@ class SequenceQueue:
 
 
 def collect_sequence(process, payload, queue, timeout):
+    if hasattr(process,'collect'):return process.collect(payload,queue,timeout)
     errors = []
     def drain():
         for line in process.stderr:

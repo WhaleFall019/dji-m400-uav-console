@@ -28,7 +28,7 @@ constexpr E_DjiFcSubscriptionTopic kTopics[] = {
     DJI_FC_SUBSCRIPTION_TOPIC_GPS_DETAILS, DJI_FC_SUBSCRIPTION_TOPIC_BATTERY_INFO,
     DJI_FC_SUBSCRIPTION_TOPIC_BATTERY_SINGLE_INFO_INDEX1};
 constexpr E_DjiDataSubscriptionTopicFreq kRates[] = {
-    DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ,
+    DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,
     DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,
     DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ,
     DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_1_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_1_HZ};
@@ -50,7 +50,9 @@ void Array(std::ostream &out, const float *values, size_t size) {
 }
 
 template <typename T, typename Convert>
-bool Topic(std::ostream &out, const char *name, size_t index, Convert convert) {
+bool Topic(std::ostream &out, const char *name, size_t index,
+           const std::array<bool, 9> &available, Convert convert) {
+  if (index >= available.size() || !available[index]) return false;
   T sample{};
   T_DjiDataTimestamp time{};
   if (DjiFcSubscription_GetLatestValueOfTopic(kTopics[index], reinterpret_cast<uint8_t *>(&sample),
@@ -66,45 +68,45 @@ bool Topic(std::ostream &out, const char *name, size_t index, Convert convert) {
   return true;
 }
 
-std::string Telemetry() {
+}  // namespace
+
+std::string RosPsdkData::Telemetry() const {
   std::ostringstream out;
   out.imbue(std::locale::classic());
   out << std::setprecision(15) << "{\"ok\":true";
   const auto xyz = [](const T_DjiVector3f &v) { return std::array<double, 3>{v.x, v.y, v.z}; };
-  Topic<T_DjiFcSubscriptionAccelerationRaw>(out, "accel_frd", 0, xyz);
-  Topic<T_DjiFcSubscriptionAngularRateRaw>(out, "gyro_frd", 1, xyz);
-  Topic<T_DjiFcSubscriptionQuaternion>(out, "quaternion_ned_frd", 2, [](const auto &q) {
+  Topic<T_DjiFcSubscriptionAccelerationRaw>(out, "accel_frd", 0, available_topics_, xyz);
+  Topic<T_DjiFcSubscriptionAngularRateRaw>(out, "gyro_frd", 1, available_topics_, xyz);
+  Topic<T_DjiFcSubscriptionQuaternion>(out, "quaternion_ned_frd", 2, available_topics_, [](const auto &q) {
     return std::array<double, 4>{q.q1, q.q2, q.q3, q.q0};
   });
-  Topic<T_DjiFcSubscriptionVelocity>(out, "velocity_neu", 3, [](const auto &v) {
+  Topic<T_DjiFcSubscriptionVelocity>(out, "velocity_neu", 3, available_topics_, [](const auto &v) {
     return std::array<double, 4>{v.data.x, v.data.y, v.data.z, static_cast<double>(v.health)};
   });
-  Topic<T_DjiFcSubscriptionPositionFused>(out, "fused", 4, [](const auto &p) {
+  Topic<T_DjiFcSubscriptionPositionFused>(out, "fused", 4, available_topics_, [](const auto &p) {
     return std::array<double, 4>{p.latitude, p.longitude, p.altitude, static_cast<double>(p.visibleSatelliteNumber)};
   });
-  Topic<T_DjiFcSubscriptionGpsPosition>(out, "gps", 5, [](const auto &p) {
+  Topic<T_DjiFcSubscriptionGpsPosition>(out, "gps", 5, available_topics_, [](const auto &p) {
     return std::array<double, 3>{p.y * 1e-7, p.x * 1e-7, p.z * 1e-3};
   });
-  Topic<T_DjiFcSubscriptionGpsDetails>(out, "gps_detail", 6, [](const auto &p) {
+  Topic<T_DjiFcSubscriptionGpsDetails>(out, "gps_detail", 6, available_topics_, [](const auto &p) {
     return std::array<double, 3>{p.fixState, p.hacc * 1e-3, p.vacc * 1e-3};
   });
   const auto percent = [](int32_t voltage, uint8_t capacity) {
     return std::array<double, 1>{voltage > 0 && capacity <= 100 ? static_cast<double>(capacity)
         : std::numeric_limits<double>::quiet_NaN()};
   };
-  const bool wholeBattery = Topic<T_DjiFcSubscriptionWholeBatteryInfo>(out, "battery", 7, [&](const auto &p) {
+  const bool wholeBattery = Topic<T_DjiFcSubscriptionWholeBatteryInfo>(out, "battery", 7, available_topics_, [&](const auto &p) {
     return percent(p.voltage, p.percentage);
   });
   if (!wholeBattery) {
-    Topic<T_DjiFcSubscriptionSingleBatteryInfo>(out, "battery", 8, [&](const auto &p) {
+    Topic<T_DjiFcSubscriptionSingleBatteryInfo>(out, "battery", 8, available_topics_, [&](const auto &p) {
       return percent(p.currentVoltage, p.batteryCapacityPercent);
     });
   }
   out << "}\n";
   return out.str();
 }
-
-}  // namespace
 
 std::mutex RosPsdkData::image_mutex_;
 RosPsdkData *RosPsdkData::receiver_ = nullptr;
@@ -145,6 +147,7 @@ void RosPsdkData::Run() {
   for (size_t i = 0; i < owned_topics_.size() && running_; ++i) {
     const auto rc = DjiFcSubscription_SubscribeTopic(kTopics[i], kRates[i], nullptr);
     owned_topics_[i] = rc == kOk;
+    available_topics_[i] = (rc == kOk || rc == DJI_ERROR_SUBSCRIPTION_MODULE_CODE_TOPIC_DUPLICATE);
     if (rc != kOk && rc != DJI_ERROR_SUBSCRIPTION_MODULE_CODE_TOPIC_DUPLICATE) {
       std::fprintf(stderr, "ROS 2 PSDK topic %u returned 0x%llx\n",
                    static_cast<unsigned>(kTopics[i]), static_cast<unsigned long long>(rc));

@@ -85,11 +85,36 @@ std::string RosFlightBridge::Respond(const std::string &request) {
   if (request.compare(0,7,"VISION_")==0) {
     return vision_ ? vision_->Request(request,readOnly_) : "{\"supported\":false,\"reason\":\"vision_unavailable\"}\n";
   }
+  // Keep telemetry, cancellation, status/lookup, priority landing and stop
+  // available even when we cannot safely start another controlled maneuver.
+  const bool blocked = vehicle_.UplinkBlocked();
+  if (blocked && (request == "GO_HOME" || request == "TAKEOFF" ||
+                  request == "BENCH_PULSE" || request == "BENCH_START" ||
+                  request == "BASIC_TAKEOFF" || request == "SIMULATION_TAKEOFF" ||
+                  request.compare(0,21,"BASIC_TAKEOFF_TARGET ") == 0 ||
+                  request.compare(0,26,"SIMULATION_TAKEOFF_TARGET ") == 0))
+    return Rejected("psdk_uplink_blocked");
   if (request == "BASIC_TAKEOFF") {
     if (readOnly_) return Rejected("read_only");
     const auto id = flight_.PostSimulationTakeoff(false);
     if (!id) return Rejected("flight_controller_busy");
     return "{\"queued\":true,\"request_id\":" + std::to_string(id) + "}\n";
+  }
+  if(request.compare(0,21,"BASIC_TAKEOFF_TARGET ")==0 || request.compare(0,26,"SIMULATION_TAKEOFF_TARGET ")==0) {
+    if(readOnly_)return Rejected("read_only");
+    std::istringstream input(request);std::string command,trace,extra;double height=0;
+    if(!(input>>command>>trace>>height) || (input>>extra) || trace.size()!=32 ||
+       trace.find_first_not_of("0123456789abcdef")!=std::string::npos || !std::isfinite(height) || height<.5 || height>10)
+      return Rejected("invalid_takeoff_target");
+    const auto id=flight_.PostSimulationTakeoff(command=="SIMULATION_TAKEOFF_TARGET",height,trace);
+    if(!id)return Rejected("takeoff_not_ready_or_busy");
+    const auto status=flight_.SimulationTakeoffStatus(id);
+    return "{\"queued\":true,\"request_id\":"+std::to_string(id)+","+status.substr(1);
+  }
+  if(request.compare(0,15,"TAKEOFF_LOOKUP ")==0) {
+    const auto trace=request.substr(15);
+    if(trace.size()!=32 || trace.find_first_not_of("0123456789abcdef")!=std::string::npos)return Rejected("invalid_request");
+    return flight_.SimulationTakeoffStatus(0,trace);
   }
   if (request == "SIMULATION_TAKEOFF") {
     if (readOnly_) return Rejected("read_only");
@@ -117,8 +142,10 @@ std::string RosFlightBridge::Respond(const std::string &request) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(15) << "{\"sdk_ready\":" << (sdkReady ? "true" : "false")
+        << ",\"psdk_uplink_blocked\":" << (blocked ? "true" : "false")
         << ",\"telemetry_ready\":" << (fresh ? "true" : "false")
         << ",\"read_only\":" << (readOnly_ ? "true" : "false")
+        << ",\"native_takeoff_active\":" << (flight_.HasActiveTakeoff() ? "true" : "false")
         << ",\"motion_available\":" << (reason ? "false" : "true")
         << ",\"motion_reason\":\"" << (reason ? reason : "ready") << "\""
         << ",\"flight_state\":\"" << (fresh ? FlightState(telemetry.status) : "unknown") << "\""
@@ -134,14 +161,20 @@ std::string RosFlightBridge::Respond(const std::string &request) {
       }
       out << ",\"display_mode\":" << static_cast<unsigned>(telemetry.displayMode);
       if (std::isfinite(telemetry.yawDeg)) out << ",\"yaw_deg\":" << telemetry.yawDeg;
+      out << ",\"velocity_valid\":" << (telemetry.velocityValid?"true":"false")
+          << ",\"velocity_health\":" << static_cast<unsigned>(telemetry.velocityHealth)
+          << ",\"velocity_mono_ns\":" << telemetry.velocityMonoNs;
+      if(telemetry.velocityValid)out << ",\"velocity_neu_mps\":[" << telemetry.velocityNorth << "," << telemetry.velocityEast << "," << telemetry.velocityUp << "]";
     }
     out << "}\n";
     return out.str();
   }
   if (request == "STATUS") {
     return std::string("{\"sdk_ready\":") + (sdkReady ? "true" : "false") +
+        ",\"psdk_uplink_blocked\":" + (blocked ? "true" : "false") +
         ",\"telemetry_ready\":" + (fresh ? "true" : "false") +
         ",\"read_only\":" + (readOnly_ ? "true" : "false") +
+        ",\"native_takeoff_active\":" + (flight_.HasActiveTakeoff() ? "true" : "false") +
         ",\"bench_supported\":true,\"bench_voice_supported\":true,\"bench_state\":\"" + flight_.GetBenchPulseState() + "\"" +
         ",\"flight_state\":\"" + (fresh ? FlightState(telemetry.status) : "unknown") + "\"}\n";
   }

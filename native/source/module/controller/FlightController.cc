@@ -6,6 +6,9 @@
 #include <string.h>
 
 #include "MaicroLogger.inl"
+#include "mop/TakeoffHeightLimit.h"
+#include "mop/MotionTrace.h"
+#include "dji_fc_subscription.h"
 
 namespace maicro {
 // 离地高度低于该值时视为触发降落保护, 需确认降落(参考 PSDK 官方 sample)
@@ -224,7 +227,8 @@ void FlightController::Execute(int cmd) {
               ok ? "ok" : "failed/interrupted");
 }
 
-bool FlightController::DoTakeoff(bool *controlObtained, bool climbToTargetHeight) {
+bool FlightController::DoTakeoff(bool *controlObtained, bool climbToTargetHeight,
+                                 double targetAltitude,bool limitHeight,double originAltitude,const std::string &traceId) {
   if (GetStatus() == MAICRO_FLIGHT_STATUS_IN_AIR) {
     Notify("飞机已在空中, 忽略起飞");
     return false;
@@ -269,12 +273,15 @@ bool FlightController::DoTakeoff(bool *controlObtained, bool climbToTargetHeight
   }
   if (controlObtained) {
     *controlObtained = true;
+    RecordTakeoffTiming("authority");
     if (worker_.HasPending()) return false;
   }
+  const auto takeoffControlLoss=vehicle_->VoiceControlLossCount();
   if (vehicle_->FlightControlTakeoff()) {
     Notify("起飞失败: 飞控拒绝起飞");
     return false;
   }
+  if (controlObtained) RecordTakeoffTiming("command");
   Notify("起飞中...");
 
   // 电机启动检查
@@ -297,15 +304,76 @@ bool FlightController::DoTakeoff(bool *controlObtained, bool climbToTargetHeight
     }
   }
 
+  if (controlObtained) RecordTakeoffTiming("airborne");
   // 等待自动起飞结束
-  cycles = 0;
-  while (GetDisplayMode() == MAICRO_DISPLAY_MODE_AUTO_TAKEOFF ||
+  const auto autoDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(60);
+  if(limitHeight) {
+    TakeoffHeightLimit ceiling(originAltitude,targetAltitude);
+    auto readySince=std::chrono::steady_clock::time_point{};
+    bool ended=false,brakeAccepted=false,automaticSeen=false;
+    uint64_t samples=0;int64_t firstBrake=0;
+    while(std::chrono::steady_clock::now()<autoDeadline) {
+      if(worker_.HasPending() || vehicle_->VoiceControlLossCount()!=takeoffControlLoss)return false;
+      VoiceFlightTelemetry current{};
+      const auto now=MotionTrace::Now();
+      const bool fresh=vehicle_->IsFlightCtrlReady() && vehicle_->ReadVoiceFlightTelemetry(current);
+      int64_t brake=-2;
+      bool velocityFresh=false;
+      if(fresh) {
+        if(current.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return false;
+        velocityFresh=current.velocityValid && current.velocityMonoNs>0 && now>=current.velocityMonoNs &&
+          now-current.velocityMonoNs<600000000 && std::isfinite(current.velocityUp);
+        const bool automatic=current.displayMode==MAICRO_DISPLAY_MODE_AUTO_TAKEOFF ||
+                             current.displayMode==MAICRO_DISPLAY_MODE_ASSISTED_TAKEOFF;
+        automaticSeen=automaticSeen || automatic;
+        const bool shouldBrake=ceiling.Update(current.altitude,current.velocityUp,velocityFresh);
+        if(automatic && shouldBrake) {
+          brake=vehicle_->FlightControlBrake();
+          brakeAccepted=brakeAccepted || brake==0;
+          if(!firstBrake) {
+            firstBrake=now;
+            MAICRO_INFO("TAKEOFF_HEIGHT_LIMIT target=%.3f altitude=%.3f up=%.3f brake=%lld",
+              targetAltitude,current.altitude,current.velocityUp,static_cast<long long>(brake));
+          }
+        }
+        if(!automatic && (automaticSeen || (velocityFresh && std::abs(current.velocityUp)<.15)) &&
+                         (current.displayMode==DJI_FC_SUBSCRIPTION_DISPLAY_MODE_P_GPS ||
+                          current.displayMode==DJI_FC_SUBSCRIPTION_DISPLAY_MODE_NAVI_SDK_CTRL)) {
+          if(readySince==std::chrono::steady_clock::time_point{})readySince=std::chrono::steady_clock::now();
+          ended=std::chrono::steady_clock::now()-readySince>=std::chrono::milliseconds(100);
+        } else readySince=std::chrono::steady_clock::time_point{};
+      }
+      if(!traceId.empty()) {
+        std::ostringstream fields;fields<<std::setprecision(12)<<",\"sequence\":"<<++samples
+          <<",\"telemetry_fresh\":"<<(fresh?"true":"false")<<",\"origin_altitude_fused_m\":"<<originAltitude
+          <<",\"target_altitude_fused_m\":"<<targetAltitude<<",\"altitude_fused_m\":";
+        if(fresh && std::isfinite(current.altitude))fields<<current.altitude;else fields<<"null";
+        fields<<",\"velocity_up_mps\":";
+        if(velocityFresh)fields<<current.velocityUp;else fields<<"null";
+        fields<<",\"velocity_valid\":"<<(velocityFresh?"true":"false")<<",\"velocity_mono_ns\":"<<current.velocityMonoNs
+          <<",\"display_mode\":"<<static_cast<unsigned>(current.displayMode)<<",\"brake_requested\":"<<(brake!=-2?"true":"false")
+          <<",\"brake_return\":"<<brake<<",\"sdk_return_code\":"<<(brake!=-2?vehicle_->LastFlightControlError():0)
+          <<",\"peak_altitude_fused_m\":"<<ceiling.peak;
+        MotionTrace::Instance().Push(traceId,"native.takeoff.height_limit",now,fields.str());
+      }
+      if(ended)break;
+      if(!worker_.SleepMs(50))return false;
+    }
+    if(ended && controlObtained)RecordTakeoffTiming("auto_finished");
+    if(!ended || ceiling.Exceeded() || (firstBrake && !brakeAccepted)) {
+      {std::lock_guard<std::mutex> lock(simulationMutex_);simulationHeightLimitFailed_=true;}
+      Notify("起飞高度保护未确认: 目标相对高度 %.2f m, 观测最高 %.2f m; 不自动下降回调",
+             targetAltitude-originAltitude,ceiling.peak-originAltitude);
+      return false;
+    }
+  } else while (GetDisplayMode() == MAICRO_DISPLAY_MODE_AUTO_TAKEOFF ||
          GetDisplayMode() == MAICRO_DISPLAY_MODE_ASSISTED_TAKEOFF) {
-    if (++cycles > 60 || !worker_.SleepMs(1000)) {
+    if (std::chrono::steady_clock::now()>=autoDeadline || !worker_.SleepMs(50)) {
       Notify("起飞监控中断, 当前模式 %u", GetDisplayMode());
       return false;
     }
   }
+  if (controlObtained && !limitHeight) RecordTakeoffTiming("auto_finished");
 
   // 续爬升: 自动起飞仅到约 1.2m, 这里用速度控制继续爬到 3m (2.5m/s),
   // 速度按剩余高度比例收敛, 到 0.15m 容差内松杆悬停。

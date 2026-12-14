@@ -1,4 +1,7 @@
 #include "dji_psdk_api.h"
+#include "JoystickWrite.h"
+#include <atomic>
+#include <chrono>
 #include <string.h>
 #include <string>
 #include "MaicroLogger.inl"
@@ -10,12 +13,45 @@
 #include "osal/osal_socket.h"
 
 namespace maicro {
+T_DjiReturnCode CheckedBulkWrite(T_DjiUsbBulkHandle handle, const uint8_t *data,
+                                 uint32_t length, uint32_t *written) {
+  if (!written) return DJI_ERROR_SYSTEM_MODULE_CODE_SYSTEM_ERROR;
+  *written = 0;  // sample HAL returns success without setting this on write error
+  auto *joystick = JoystickWrite::Current();
+  const auto start = std::chrono::steady_clock::now();
+  T_DjiReturnCode rc = HalUsbBulk_WriteData(handle, data, length, written);
+  const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::steady_clock::now() - start).count();
+  if (*written != length && rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS)
+    rc = DJI_ERROR_SYSTEM_MODULE_CODE_SYSTEM_ERROR;
+  if (joystick && rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) joystick->failed = true;
+  if (rc || us >= 50000)
+    MAICRO_WARN("PSDK_USB_WRITE us=%lld requested=%u written=%u code=0x%08llX joystick=%d",
+                (long long)us, length, *written, rc, int(joystick != nullptr));
+  return rc;
+}
+
 T_DjiReturnCode DjiUser_PrintConsole(const uint8_t *data, uint16_t dataLen) {
   std::string msg(reinterpret_cast<const char *>(data), dataLen);
   while (!msg.empty() && (msg.back() == '\n' || msg.back() == '\r' || msg.back() == '\0')) {
     msg.pop_back();
   }
   if (msg.empty()) return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+  // This single repeated DDS diagnostic was forcing two synchronous flushes
+  // per message (~23 Hz). Keep a count and the first example in each window.
+  if (msg.find("Get dds string info error") != std::string::npos) {
+    static std::atomic<long long> next{0};
+    static std::atomic<unsigned> skipped{0};
+    const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    auto due = next.load();
+    if (now < due || !next.compare_exchange_strong(due, now + 30)) {
+      ++skipped;
+      return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+    }
+    MAICRO_ERROR("[PSDK] %s suppressed=%u", msg.c_str(), skipped.exchange(0));
+    return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+  }
   if (msg.find("[Error]") != std::string::npos) {
     MAICRO_ERROR("[PSDK] %s", msg.c_str());
   } else if (msg.find("[Warn]") != std::string::npos) {
@@ -58,7 +94,9 @@ T_DjiReturnCode DjiUser_PrepareSystemEnvironment(void) {
   memset(&usbBulkHandler, 0, sizeof(usbBulkHandler));
   usbBulkHandler.UsbBulkInit = HalUsbBulk_Init;
   usbBulkHandler.UsbBulkDeInit = HalUsbBulk_DeInit;
-  usbBulkHandler.UsbBulkWriteData = HalUsbBulk_WriteData;
+  MAICRO_INFO("PSDK checked USB bulk write enabled (slow_warn_ms=%d stall_budget_ms=%d)",
+              JoystickWrite::slowWarnMs, JoystickWrite::stallBudgetMs);
+  usbBulkHandler.UsbBulkWriteData = CheckedBulkWrite;
   usbBulkHandler.UsbBulkReadData = HalUsbBulk_ReadData;
   usbBulkHandler.UsbBulkGetDeviceInfo = HalUsbBulk_GetDeviceInfo;
 

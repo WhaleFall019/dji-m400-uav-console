@@ -99,7 +99,13 @@ fi
 # this stopped instance. Project files and model assets are workspace mounts.
 for attempt in {1..20}; do
     if wget -q -T 2 -O- http://127.0.0.1:18104/health | grep -q '"model": "ready"'; then
-        box-rm "$backup"
+        if /usr/bin/python3 "$workspace/app/diagnostics/archive_container.py" "$backup" \
+            --dir "$workspace/logs/runtime/archives" --reason mic3_rebind --new-device="${usb_device:-none}"; then
+            box-rm "$backup"
+        else
+            printf 'Log archive failed; retained stopped container %s.\n' "$backup" >&2
+            exit 1
+        fi
         printf 'Mic 3 USB mapping: %s\n' "${usb_device:-none}"
         exit 0
     fi

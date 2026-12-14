@@ -165,8 +165,11 @@ class PlanControl:
             and state.get("read_only") is False
             and state.get("flight_state") in {"ground", "air", "motors_on_ground"}
         )
-        ready = psdk_ready and state.get("ros2_ready") is True
-        if ready:
+        blocked = state.get("psdk_uplink_blocked") is True
+        ready = psdk_ready and state.get("ros2_ready") is True and not blocked
+        if blocked:
+            reason = "psdk_uplink_blocked"
+        elif ready:
             reason = "ready"
         elif psdk_ready:
             reason = "ros2_unavailable"
@@ -176,6 +179,7 @@ class PlanControl:
             reason = "controller_not_ready"
         return {
             "ready": ready,
+            "psdk_uplink_blocked": blocked,
             "bench_ready": (ready and state.get("flight_state") == "ground"
                             and state.get("bench_supported") is True
                             and state.get("bench_ros2_ready") is True),
@@ -184,6 +188,7 @@ class PlanControl:
                                   and state.get("bench_voice_ros2_ready") is True),
             "bench_state": state.get("bench_state", "unknown"),
             "flight_state": state.get("flight_state", "unknown"),
+            "native_takeoff_active": state.get("native_takeoff_active", False),
             "reason": reason,
             "bench_queue": self.bench.snapshot(),
         }
@@ -219,6 +224,8 @@ class PlanControl:
             raise ControlError("起飞或降落的 ROS2 服务尚未就绪。", 503)
         if not status["ready"]:
             raise ControlError("本机 PSDK 控制器尚未就绪。", 503)
+        if status.get('native_takeoff_active'):
+            raise ControlError('原生起飞仍在执行，请等待飞控完成起飞。', 409)
         if status["bench_queue"]["current"] or status["bench_queue"]["pending"]:
             raise ControlError("无桨动作正在执行或等待，请先结束无桨测试。", 409)
         if status["flight_state"] != REQUIRED_STATE[action]:

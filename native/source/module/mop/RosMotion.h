@@ -4,6 +4,9 @@
 #include <mutex>
 #include <string>
 #include <cmath>
+#include <cstdint>
+#include <vector>
+#include "mop/MotionControl.h"
 #include "vehicle/VehicleTypes.h"
 
 namespace maicro {
@@ -39,6 +42,13 @@ private:
     bool cancel = false;
     bool measured = false;
     double altitude = 0, targetAltitude = 0, horizontalError = 0, verticalError = 0;
+    int64_t queuedNs=0,workerNs=0,authorityNs=0,firstCommandNs=0,firstMotionNs=0;
+    bool motionObservationAvailable=false;
+    bool absoluteAltitude=false;
+    double requestedAltitude=0;
+    std::vector<MotionVector> path;
+    size_t waypointIndex=0;
+    int64_t waypointNs=0;
   };
 
   bool Active() const;
@@ -47,5 +57,9 @@ private:
 
   std::mutex mutex_;
   RequestData goal_;
+  struct PreparedPath {std::string id;std::vector<MotionVector> legs;Clock::time_point deadline{};};
+  PreparedPath prepared_;
+  struct PreparedAltitude {std::string id;double altitude=0,delta=0;Clock::time_point deadline{};};
+  PreparedAltitude preparedAltitude_;
 };
 }  // namespace maicro

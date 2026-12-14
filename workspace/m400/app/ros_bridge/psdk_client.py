@@ -3,6 +3,7 @@
 import json
 import os
 import socket
+import math
 
 
 BENCH = "bench_motor_pulse"
@@ -45,7 +46,7 @@ class LocalController:
         return self._request(('VISION_'+command+'\n').encode('ascii'),timeout=0.8,max_reply=16384)
 
     def vehicle_state(self):
-        return self._request(b"VEHICLE_STATE\n", timeout=0.5)
+        return self._request(b"VEHICLE_STATE\n", timeout=0.5, max_reply=4096)
 
     def battery_percent(self):
         try:
@@ -80,18 +81,44 @@ class LocalController:
 
     def start_motion(self, goal_id, kind, values):
         args = " ".join(format(value, ".15g") for value in values)
-        return self._request(f"MOTION {goal_id} {kind} {args}\n".encode("ascii"), timeout=0.5)
+        return self._request(f"MOTION {goal_id} {kind} {args}\n".encode("ascii"), timeout=0.5, max_reply=4096)
+
+    def prepare_motion_path(self,goal_id,legs):
+        if not isinstance(goal_id,str) or len(goal_id)!=32 or any(c not in '0123456789abcdef' for c in goal_id):
+            raise BridgeError('连续航点编号无效。')
+        values=' '.join(format(value,'.15g') for leg in legs for value in leg)
+        return self._request(f'MOTION_PATH_PREPARE {goal_id} {len(legs)} {values}\n'.encode('ascii'),timeout=.5)
+
+    def prepare_motion_altitude(self,goal_id,altitude,delta):
+        if (not isinstance(goal_id,str) or len(goal_id)!=32 or any(c not in '0123456789abcdef' for c in goal_id)
+                or type(altitude) not in (int,float) or not math.isfinite(altitude) or abs(altitude)>20000
+                or type(delta) not in (int,float) or not math.isfinite(delta) or not .01<=abs(delta)<=10):
+            raise BridgeError('定高目标无效。')
+        return self._request(f'MOTION_ALTITUDE_PREPARE {goal_id} {altitude:.15g} {delta:.15g}\n'.encode('ascii'),timeout=.5)
+
+    def takeoff_to_height(self,height,trace_id,simulated=False):
+        if (type(height) not in (int,float) or not math.isfinite(height) or not .5<=height<=10
+                or not isinstance(trace_id,str) or len(trace_id)!=32 or any(c not in '0123456789abcdef' for c in trace_id)):
+            raise BridgeError('起飞目标高度或任务编号无效。')
+        command='SIMULATION_TAKEOFF_TARGET' if simulated else 'BASIC_TAKEOFF_TARGET'
+        try:
+            return self._request(f'{command} {trace_id} {height:.15g}\n'.encode('ascii'),timeout=.5,max_reply=4096)
+        except BridgeError:
+            # A lost acknowledgement must not cause another takeoff command.
+            reply=self._request(f'TAKEOFF_LOOKUP {trace_id}\n'.encode('ascii'),timeout=.5,max_reply=4096)
+            if reply.get('queued') is True:return reply
+            raise BridgeError('起飞回执未确认，已按任务编号核对；不会重复下发起飞。')
 
     def motion_status(self, goal_id):
-        return self._request(f"MOTION_STATUS {goal_id}\n".encode("ascii"), timeout=0.5)
+        return self._request(f"MOTION_STATUS {goal_id}\n".encode("ascii"), timeout=0.5, max_reply=4096)
 
     def simulation_takeoff_status(self, request_id):
         if type(request_id) is not int or request_id <= 0:
             raise BridgeError('仿真起飞请求编号无效。')
-        return self._request(f'SIMULATION_TAKEOFF_STATUS {request_id}\n'.encode('ascii'), timeout=0.5)
+        return self._request(f'SIMULATION_TAKEOFF_STATUS {request_id}\n'.encode('ascii'), timeout=0.5,max_reply=4096)
 
     def cancel_motion(self, goal_id):
-        return self._request(f"MOTION_CANCEL {goal_id}\n".encode("ascii"), timeout=0.5)
+        return self._request(f"MOTION_CANCEL {goal_id}\n".encode("ascii"), timeout=0.5, max_reply=4096)
 
     def _request(self, command, timeout=2, max_reply=MAX_REPLY):
         try:

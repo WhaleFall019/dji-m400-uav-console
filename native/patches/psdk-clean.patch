@@ -1,0 +1,390 @@
+diff -ru .uplink-20261214/source/CMakeLists.txt .psdk-clean-20261214/source/CMakeLists.txt
+--- .uplink-20261214/source/CMakeLists.txt	2026-12-11 18:14:56.540000000 +0800
++++ .psdk-clean-20261214/source/CMakeLists.txt	2026-12-11 18:31:51.292000000 +0800
+@@ -32,7 +32,7 @@
+ file(GLOB PSDK_OSAL_SRC ${PSDK_PLATFORM}/common/osal/*.c)
+ file(GLOB PSDK_HAL_SRC ${PSDK_PLATFORM}/manifold3/hal/*.c)
+ 
+-set(COM_LIBS pthread m dl rt)
++set(COM_LIBS pthread m dl)
+ set(DJI_PSDK_LIBS libpayloadsdk.a)
+ 
+ set(APP_NAME m3_widget_gimbal)
+diff -ru .uplink-20261214/source/module/mop/RosMotion.cc .psdk-clean-20261214/source/module/mop/RosMotion.cc
+--- .uplink-20261214/source/module/mop/RosMotion.cc	2026-12-11 17:57:23.224952544 +0800
++++ .psdk-clean-20261214/source/module/mop/RosMotion.cc	2026-12-11 18:31:51.292000000 +0800
+@@ -253,7 +253,7 @@
+     const auto now=Clock::now();const auto tickNs=MotionTrace::Now();
+     const double elapsed=std::chrono::duration<double>(now-previousTick).count();previousTick=now;
+     if(vehicle.VoiceControlLossCount()!=authorityCount){reason="authority_lost";mayBrake=false;break;}
+-    if(sequence && elapsed>=.15){reason="control_tick_stalled";break;}
++    if(sequence && elapsed>=.40){reason="control_tick_stalled";break;}
+     VoiceFlightTelemetry state{};
+     const auto readStart=MotionTrace::Now();
+     if(const char *error=CheckFlight(vehicle,state)) {
+@@ -371,12 +371,12 @@
+     trace.Push(request.id,"motion.command",MotionTrace::Now(),fields.str());
+     if(vehicle.VoiceControlLossCount()!=authorityCount){reason="authority_lost";mayBrake=false;break;}
+     const auto sendStart=MotionTrace::Now();
+-    if(sendStart-tickNs>=100000000){reason="control_tick_stalled";break;}
++    if(sendStart-tickNs>=400000000){reason="control_tick_stalled";break;}
+     const auto code=vehicle.FeedVelocityVector(command.x,command.y,command.z,command.yaw);
+     const auto sendEnd=MotionTrace::Now();
+     trace.Push(request.id,"motion.command.result",sendEnd,",\"sequence\":"+std::to_string(sequence)+",\"sdk_return_code\":"+std::to_string(code)+
+       ",\"send_start_mono_ns\":"+std::to_string(sendStart)+",\"sdk_call_ms\":"+std::to_string((sendEnd-sendStart)/1e6));
+-    if(sendEnd-sendStart>=100000000 || vehicle.UplinkBlocked()){reason="joystick_send_stalled";break;}
++    if(sendEnd-sendStart>=400000000 || vehicle.UplinkBlocked()){reason="joystick_send_stalled";break;}
+     if(code){reason="joystick_rejected";break;}
+     if(!firstCommandNs){firstCommandNs=sendEnd;std::lock_guard<std::mutex> lock(mutex_);goal_.firstCommandNs=sendEnd;
+       MAICRO_INFO("ROS_MOTION_FIRST_COMMAND id=%s mono_ns=%lld vx=%.3f vy=%.3f vz=%.3f yaw_rate=%.3f",request.id.c_str(),static_cast<long long>(sendEnd),command.x,command.y,command.z,command.yaw);}
+@@ -392,7 +392,7 @@
+     const auto stopStart=MotionTrace::Now();
+     const auto code=vehicle.FeedVelocityVector(0,0,0,0);
+     trace.Push(request.id,"motion.stop",MotionTrace::Now(),",\"sdk_return_code\":"+std::to_string(code));
+-    if(code || MotionTrace::Now()-stopStart>=100000000){phase=Phase::ABORTED;reason="stop_unconfirmed";}
++    if(code || MotionTrace::Now()-stopStart>=400000000){phase=Phase::ABORTED;reason="stop_unconfirmed";}
+   }
+   if(vehicle.VoiceControlLossCount()==authorityCount) {
+     const auto releaseStart=MotionTrace::Now();
+diff -ru .uplink-20261214/source/module/mop/RosPsdkData.cc .psdk-clean-20261214/source/module/mop/RosPsdkData.cc
+--- .uplink-20261214/source/module/mop/RosPsdkData.cc	2026-12-10 17:03:23.229087894 +0800
++++ .psdk-clean-20261214/source/module/mop/RosPsdkData.cc	2026-12-11 18:31:51.292000000 +0800
+@@ -28,7 +28,7 @@
+     DJI_FC_SUBSCRIPTION_TOPIC_GPS_DETAILS, DJI_FC_SUBSCRIPTION_TOPIC_BATTERY_INFO,
+     DJI_FC_SUBSCRIPTION_TOPIC_BATTERY_SINGLE_INFO_INDEX1};
+ constexpr E_DjiDataSubscriptionTopicFreq kRates[] = {
+-    DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ,
++    DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,
+     DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,
+     DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ,
+     DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_1_HZ, DJI_DATA_SUBSCRIPTION_TOPIC_1_HZ};
+@@ -50,7 +50,9 @@
+ }
+ 
+ template <typename T, typename Convert>
+-bool Topic(std::ostream &out, const char *name, size_t index, Convert convert) {
++bool Topic(std::ostream &out, const char *name, size_t index,
++           const std::array<bool, 9> &available, Convert convert) {
++  if (index >= available.size() || !available[index]) return false;
+   T sample{};
+   T_DjiDataTimestamp time{};
+   if (DjiFcSubscription_GetLatestValueOfTopic(kTopics[index], reinterpret_cast<uint8_t *>(&sample),
+@@ -66,37 +68,39 @@
+   return true;
+ }
+ 
+-std::string Telemetry() {
++}  // namespace
++
++std::string RosPsdkData::Telemetry() const {
+   std::ostringstream out;
+   out.imbue(std::locale::classic());
+   out << std::setprecision(15) << "{\"ok\":true";
+   const auto xyz = [](const T_DjiVector3f &v) { return std::array<double, 3>{v.x, v.y, v.z}; };
+-  Topic<T_DjiFcSubscriptionAccelerationRaw>(out, "accel_frd", 0, xyz);
+-  Topic<T_DjiFcSubscriptionAngularRateRaw>(out, "gyro_frd", 1, xyz);
+-  Topic<T_DjiFcSubscriptionQuaternion>(out, "quaternion_ned_frd", 2, [](const auto &q) {
++  Topic<T_DjiFcSubscriptionAccelerationRaw>(out, "accel_frd", 0, available_topics_, xyz);
++  Topic<T_DjiFcSubscriptionAngularRateRaw>(out, "gyro_frd", 1, available_topics_, xyz);
++  Topic<T_DjiFcSubscriptionQuaternion>(out, "quaternion_ned_frd", 2, available_topics_, [](const auto &q) {
+     return std::array<double, 4>{q.q1, q.q2, q.q3, q.q0};
+   });
+-  Topic<T_DjiFcSubscriptionVelocity>(out, "velocity_neu", 3, [](const auto &v) {
++  Topic<T_DjiFcSubscriptionVelocity>(out, "velocity_neu", 3, available_topics_, [](const auto &v) {
+     return std::array<double, 4>{v.data.x, v.data.y, v.data.z, static_cast<double>(v.health)};
+   });
+-  Topic<T_DjiFcSubscriptionPositionFused>(out, "fused", 4, [](const auto &p) {
++  Topic<T_DjiFcSubscriptionPositionFused>(out, "fused", 4, available_topics_, [](const auto &p) {
+     return std::array<double, 4>{p.latitude, p.longitude, p.altitude, static_cast<double>(p.visibleSatelliteNumber)};
+   });
+-  Topic<T_DjiFcSubscriptionGpsPosition>(out, "gps", 5, [](const auto &p) {
++  Topic<T_DjiFcSubscriptionGpsPosition>(out, "gps", 5, available_topics_, [](const auto &p) {
+     return std::array<double, 3>{p.y * 1e-7, p.x * 1e-7, p.z * 1e-3};
+   });
+-  Topic<T_DjiFcSubscriptionGpsDetails>(out, "gps_detail", 6, [](const auto &p) {
++  Topic<T_DjiFcSubscriptionGpsDetails>(out, "gps_detail", 6, available_topics_, [](const auto &p) {
+     return std::array<double, 3>{p.fixState, p.hacc * 1e-3, p.vacc * 1e-3};
+   });
+   const auto percent = [](int32_t voltage, uint8_t capacity) {
+     return std::array<double, 1>{voltage > 0 && capacity <= 100 ? static_cast<double>(capacity)
+         : std::numeric_limits<double>::quiet_NaN()};
+   };
+-  const bool wholeBattery = Topic<T_DjiFcSubscriptionWholeBatteryInfo>(out, "battery", 7, [&](const auto &p) {
++  const bool wholeBattery = Topic<T_DjiFcSubscriptionWholeBatteryInfo>(out, "battery", 7, available_topics_, [&](const auto &p) {
+     return percent(p.voltage, p.percentage);
+   });
+   if (!wholeBattery) {
+-    Topic<T_DjiFcSubscriptionSingleBatteryInfo>(out, "battery", 8, [&](const auto &p) {
++    Topic<T_DjiFcSubscriptionSingleBatteryInfo>(out, "battery", 8, available_topics_, [&](const auto &p) {
+       return percent(p.currentVoltage, p.batteryCapacityPercent);
+     });
+   }
+@@ -104,8 +108,6 @@
+   return out.str();
+ }
+ 
+-}  // namespace
+-
+ std::mutex RosPsdkData::image_mutex_;
+ RosPsdkData *RosPsdkData::receiver_ = nullptr;
+ std::mutex RosPsdkData::hms_mutex_;
+@@ -145,6 +147,7 @@
+   for (size_t i = 0; i < owned_topics_.size() && running_; ++i) {
+     const auto rc = DjiFcSubscription_SubscribeTopic(kTopics[i], kRates[i], nullptr);
+     owned_topics_[i] = rc == kOk;
++    available_topics_[i] = (rc == kOk || rc == DJI_ERROR_SUBSCRIPTION_MODULE_CODE_TOPIC_DUPLICATE);
+     if (rc != kOk && rc != DJI_ERROR_SUBSCRIPTION_MODULE_CODE_TOPIC_DUPLICATE) {
+       std::fprintf(stderr, "ROS 2 PSDK topic %u returned 0x%llx\n",
+                    static_cast<unsigned>(kTopics[i]), static_cast<unsigned long long>(rc));
+diff -ru .uplink-20261214/source/module/mop/RosPsdkData.h .psdk-clean-20261214/source/module/mop/RosPsdkData.h
+--- .uplink-20261214/source/module/mop/RosPsdkData.h	2026-12-10 17:03:23.229320011 +0800
++++ .psdk-clean-20261214/source/module/mop/RosPsdkData.h	2026-12-11 18:31:51.292000000 +0800
+@@ -29,6 +29,7 @@
+   static void ReceiveImage(T_DjiPerceptionImageInfo info, uint8_t *pixels, uint32_t size);
+   void Run();
+   void Serve(int client, const std::string &request);
++  std::string Telemetry() const;
+   void SendStereo(int client, uint64_t previous);
+   void EnableStereo(int client, bool enable);
+   void Camera(int client, const std::string &request);
+@@ -44,6 +45,7 @@
+   bool stereo_enabled_ = false;
+   bool camera_ready_ = false;
+   std::array<bool, 9> owned_topics_{};
++  std::array<bool, 9> available_topics_{};
+   Pair latest_;
+   Pair paired_;
+   uint64_t pair_sequence_ = 0;
+diff -ru .uplink-20261214/source/module/vehicle/dji_psdk/dji_psdk_api.cc .psdk-clean-20261214/source/module/vehicle/dji_psdk/dji_psdk_api.cc
+--- .uplink-20261214/source/module/vehicle/dji_psdk/dji_psdk_api.cc	2026-12-11 18:14:56.540000000 +0800
++++ .psdk-clean-20261214/source/module/vehicle/dji_psdk/dji_psdk_api.cc	2026-12-11 18:31:51.288000000 +0800
+@@ -1,6 +1,7 @@
+ #include "dji_psdk_api.h"
+ #include "JoystickWrite.h"
+ #include <atomic>
++#include <chrono>
+ #include <string.h>
+ #include <string>
+ #include "MaicroLogger.inl"
+@@ -12,29 +13,21 @@
+ #include "osal/osal_socket.h"
+ 
+ namespace maicro {
+-static bool timerReady = false;
+-
+ T_DjiReturnCode CheckedBulkWrite(T_DjiUsbBulkHandle handle, const uint8_t *data,
+                                  uint32_t length, uint32_t *written) {
+   if (!written) return DJI_ERROR_SYSTEM_MODULE_CODE_SYSTEM_ERROR;
+-  *written = 0;  // the sample HAL returns success without setting this on write error
++  *written = 0;  // sample HAL returns success without setting this on write error
+   auto *joystick = JoystickWrite::Current();
+   const auto start = std::chrono::steady_clock::now();
+-  T_DjiReturnCode rc;
+-  bool armed = false;
+-  {
+-    UsbWriteTimer timer;
+-    if (joystick && timerReady) armed = timer.Arm();
+-    rc = HalUsbBulk_WriteData(handle, data, length, written);
+-  }
++  T_DjiReturnCode rc = HalUsbBulk_WriteData(handle, data, length, written);
+   const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+       std::chrono::steady_clock::now() - start).count();
+   if (*written != length && rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS)
+     rc = DJI_ERROR_SYSTEM_MODULE_CODE_SYSTEM_ERROR;
+   if (joystick && rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) joystick->failed = true;
+   if (rc || us >= 50000)
+-    MAICRO_WARN("PSDK_USB_WRITE us=%lld requested=%u written=%u code=0x%08llX joystick=%d timer=%d",
+-                (long long)us, length, *written, rc, int(joystick != nullptr), int(armed));
++    MAICRO_WARN("PSDK_USB_WRITE us=%lld requested=%u written=%u code=0x%08llX joystick=%d",
++                (long long)us, length, *written, rc, int(joystick != nullptr));
+   return rc;
+ }
+ 
+@@ -101,8 +94,8 @@
+   memset(&usbBulkHandler, 0, sizeof(usbBulkHandler));
+   usbBulkHandler.UsbBulkInit = HalUsbBulk_Init;
+   usbBulkHandler.UsbBulkDeInit = HalUsbBulk_DeInit;
+-  timerReady = UsbWriteTimer::Install();
+-  MAICRO_INFO("PSDK joystick USB deadline_ms=%d enabled=%d", JoystickWrite::budgetMs, int(timerReady));
++  MAICRO_INFO("PSDK checked USB bulk write enabled (slow_warn_ms=%d stall_budget_ms=%d)",
++              JoystickWrite::slowWarnMs, JoystickWrite::stallBudgetMs);
+   usbBulkHandler.UsbBulkWriteData = CheckedBulkWrite;
+   usbBulkHandler.UsbBulkReadData = HalUsbBulk_ReadData;
+   usbBulkHandler.UsbBulkGetDeviceInfo = HalUsbBulk_GetDeviceInfo;
+diff -ru .uplink-20261214/source/module/vehicle/dji_psdk/JoystickWrite.h .psdk-clean-20261214/source/module/vehicle/dji_psdk/JoystickWrite.h
+--- .uplink-20261214/source/module/vehicle/dji_psdk/JoystickWrite.h	2026-12-11 17:57:23.224952544 +0800
++++ .psdk-clean-20261214/source/module/vehicle/dji_psdk/JoystickWrite.h	2026-12-11 18:34:07.560000000 +0800
+@@ -1,17 +1,10 @@
+ #pragma once
+ 
+-#include <chrono>
+-#include <csignal>
+-#include <ctime>
+-#include <pthread.h>
+-#include <sys/syscall.h>
+-#include <unistd.h>
+-
+ namespace maicro {
+-// Only a synchronous HAL write on the joystick caller's own thread may be
+-// interrupted. No background send, retained SDK buffer or command replay.
++// Tracks whether the current thread is executing a joystick command so
++// CheckedBulkWrite can record write errors without interrupting USB write(2).
+ struct JoystickWrite {
+-  static constexpr int budgetMs = 100;
++  enum : int { slowWarnMs = 100, stallBudgetMs = 400 };
+   static JoystickWrite *&Current() {
+     static thread_local JoystickWrite *current = nullptr;
+     return current;
+@@ -21,46 +14,4 @@
+   JoystickWrite *previous;
+   bool failed = false;
+ };
+-
+-// Manifold 3 FunctionFS device mode uses blocking write(2). A Linux thread-
+-// targeted timer interrupts an interruptible wait. Kernel cancellation can
+-// still take time, so the controller independently checks elapsed time.
+-class UsbWriteTimer {
+- public:
+-  static bool Install() {
+-    struct sigaction old{}, action{};
+-    if (sigaction(SIGRTMAX, nullptr, &old) != 0) return false;
+-    if (old.sa_handler == Interrupt) return true;
+-    if (old.sa_handler != SIG_DFL) return false;
+-    sigemptyset(&action.sa_mask);
+-    action.sa_handler = Interrupt;  // deliberately no SA_RESTART
+-    return sigaction(SIGRTMAX, &action, nullptr) == 0;
+-  }
+-
+-  UsbWriteTimer() = default;
+-  UsbWriteTimer(const UsbWriteTimer &) = delete;
+-  UsbWriteTimer &operator=(const UsbWriteTimer &) = delete;
+-
+-  bool Arm() {
+-    sigset_t mask;
+-    if (pthread_sigmask(SIG_SETMASK, nullptr, &mask) || sigismember(&mask, SIGRTMAX)) return false;
+-    struct sigevent event{};
+-    event.sigev_notify = SIGEV_THREAD_ID;
+-    event.sigev_signo = SIGRTMAX;
+-    event._sigev_un._tid = static_cast<pid_t>(syscall(SYS_gettid));
+-    if (timer_create(CLOCK_MONOTONIC, &event, &timer_) != 0) return false;
+-    created_ = true;
+-    struct itimerspec spec{};
+-    spec.it_value.tv_nsec = JoystickWrite::budgetMs * 1000000L;
+-    return timer_settime(timer_, 0, &spec, nullptr) == 0;
+-  }
+-  ~UsbWriteTimer() {
+-    if (created_) timer_delete(timer_);
+-  }
+-
+- private:
+-  static void Interrupt(int) {}
+-  timer_t timer_{};
+-  bool created_ = false;
+-};
+ }  // namespace maicro
+diff -ru .uplink-20261214/source/module/vehicle/VehicleDjiPsdk.cc .psdk-clean-20261214/source/module/vehicle/VehicleDjiPsdk.cc
+--- .uplink-20261214/source/module/vehicle/VehicleDjiPsdk.cc	2026-12-11 18:14:56.540000000 +0800
++++ .psdk-clean-20261214/source/module/vehicle/VehicleDjiPsdk.cc	2026-12-11 18:31:51.288000000 +0800
+@@ -494,12 +494,15 @@
+   const auto code = DjiFlightController_ExecuteJoystickAction(command);
+   const auto us = std::chrono::duration_cast<std::chrono::microseconds>(VoiceClock::now() - start).count();
+   RecordControlResult(code);
+-  if (write.failed || us >= JoystickWrite::budgetMs * 1000) {
++  if (write.failed || us >= JoystickWrite::stallBudgetMs * 1000) {
+     uplink_.Trip();
+     MAICRO_ERROR("PSDK_JOYSTICK_STALL us=%lld sdk_code=0x%08llX write_failed=%d",
+                  (long long)us, code, int(write.failed));
+     return code ? static_cast<int64_t>(code) : -1;
+   }
++  if (us >= JoystickWrite::slowWarnMs * 1000) {
++    MAICRO_WARN("PSDK_JOYSTICK_SLOW us=%lld sdk_code=0x%08llX", (long long)us, code);
++  }
+   return static_cast<int64_t>(code);
+ }
+ 
+diff -ru .uplink-20261214/source/tests/uplink_test.cc .psdk-clean-20261214/source/tests/uplink_test.cc
+--- .uplink-20261214/source/tests/uplink_test.cc	2026-12-11 18:12:23.216000000 +0800
++++ .psdk-clean-20261214/source/tests/uplink_test.cc	2026-12-11 18:31:51.292000000 +0800
+@@ -1,55 +1,37 @@
+ #include "vehicle/UplinkGuard.h"
+ #include "vehicle/dji_psdk/JoystickWrite.h"
+ #include <cassert>
+-#include <cerrno>
+-#include <fcntl.h>
+ #include <iostream>
+ using namespace maicro;
+ using namespace std::chrono;
+ 
+ int main() {
+-  assert(UsbWriteTimer::Install());
+-  int fds[2];
+-  assert(pipe2(fds, O_NONBLOCK) == 0);
+-  char data[4096]{};
+-  while(write(fds[1],data,sizeof(data))>0) {}
+-  assert(errno==EAGAIN);
+-  assert(fcntl(fds[1],F_SETFL,0)==0);
+-  const auto start=steady_clock::now();
+   {
+     JoystickWrite local;
+-    assert(JoystickWrite::Current()==&local);
+-    std::thread other([]{assert(!JoystickWrite::Current());});
++    assert(JoystickWrite::Current() == &local);
++    std::thread other([] { assert(!JoystickWrite::Current()); });
+     other.join();
+-    UsbWriteTimer timer;
+-    assert(timer.Arm());
+-    assert(write(fds[1],data,1)==-1 && errno==EINTR);
+   }
+   assert(!JoystickWrite::Current());
+-  const auto ms=duration_cast<milliseconds>(steady_clock::now()-start).count();
+-  assert(ms>=95 && ms<250);
+-  assert(read(fds[0],data,sizeof(data))>0);
+-  assert(write(fds[1],data,1)==1);
+-  close(fds[0]);close(fds[1]);
+ 
+   UplinkGuard guard(milliseconds(15));
+   std::atomic<int> probes{0};
+   std::atomic<bool> complete{false};
+-  guard.Start([&]{
+-    const auto n=++probes;
+-    if(n==1)while(!complete)std::this_thread::sleep_for(milliseconds(1));
+-    return n!=2;
++  guard.Start([&] {
++    const auto n = ++probes;
++    if (n == 1) while (!complete) std::this_thread::sleep_for(milliseconds(1));
++    return n != 2;
+   });
+   guard.Trip();
+-  while(probes<1)std::this_thread::sleep_for(milliseconds(1));
++  while (probes < 1) std::this_thread::sleep_for(milliseconds(1));
+   guard.Trip();  // late successful result from first epoch must not unlock
+-  complete=true;
+-  while(probes<2)std::this_thread::sleep_for(milliseconds(1));
++  complete = true;
++  while (probes < 2) std::this_thread::sleep_for(milliseconds(1));
+   assert(guard.Blocked());
+-  while(guard.Blocked())std::this_thread::sleep_for(milliseconds(1));
+-  assert(probes==3);
++  while (guard.Blocked()) std::this_thread::sleep_for(milliseconds(1));
++  assert(probes == 3);
+   guard.Trip();
+   guard.Stop();
+-  assert(probes==3);
+-  std::cout<<"PASS interruptible blocked write "<<ms<<"ms, thread isolation, recovery, stale probe, shutdown\n";
++  assert(probes == 3);
++  std::cout << "PASS thread isolation, recovery, stale probe, shutdown\n";
+ }
+diff -ru .uplink-20261214/source/tests/visual_mission_test.cc .psdk-clean-20261214/source/tests/visual_mission_test.cc
+--- .uplink-20261214/source/tests/visual_mission_test.cc	2026-12-11 18:14:56.540000000 +0800
++++ .psdk-clean-20261214/source/tests/visual_mission_test.cc	2026-12-11 18:31:51.292000000 +0800
+@@ -175,8 +175,8 @@
+     assert(sdk.FeedVelocityVector(1,0,0,0)!=0 && sdk.UplinkBlocked());
+     shortWrite=false;
+   }
+-  for(int delay : {521,346,175}) {
+-    StalledVehicle vehicle;vehicle.delayMs=delay;vehicle.takeover=delay==175;
++  for(int delay : {521,450,410}) {
++    StalledVehicle vehicle;vehicle.delayMs=delay;vehicle.takeover=delay==410;
+     FlightController flight;S_FlightConf conf{};flight.Init(&vehicle,conf);
+     const std::string id(32,'c');
+     auto &motion=flight.Motion();

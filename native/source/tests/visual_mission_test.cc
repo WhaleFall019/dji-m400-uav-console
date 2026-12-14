@@ -1,5 +1,10 @@
 #include "controller/FlightController.h"
+#include "vehicle/VehicleDjiPsdk.h"
+#include "dji_error.h"
+#include "vehicle/dji_psdk/JoystickWrite.h"
+#include "hal/hal_usb_bulk.h"
 #include "controller/SimulatorSession.h"
+#include "mop/MotionTiming.h"
 #include "vision/VisionConsole.h"
 #include <cassert>
 #include <iostream>
@@ -68,6 +73,7 @@ struct MotionVehicle : FakeVehicle {
   std::mutex sampleMutex;
   double fused=100,north=0,east=0;
   int samples=0;bool horizontalNoise=true;
+  double velocityX=0,velocityY=0,velocityZ=0;
   std::atomic<int> horizontalFeeds{0},verticalFeeds{0};
   bool ReadVoiceFlightTelemetry(VoiceFlightTelemetry &out)override {
     std::lock_guard<std::mutex> lock(sampleMutex);++samples;
@@ -75,14 +81,65 @@ struct MotionVehicle : FakeVehicle {
     out={};out.status=MAICRO_FLIGHT_STATUS_IN_AIR;out.displayMode=MAICRO_DISPLAY_MODE_P_GPS;
     out.position={118+(east+jitter)/94300.0,32+(north+jitter)/111319.49,
                   static_cast<float>(samples%2?120:80),18};
-    out.altitude=fused;out.yawDeg=0;return true;
+    out.altitude=fused;out.yawDeg=0;
+    out.velocityValid=true;out.velocityNorth=velocityX;out.velocityEast=velocityY;out.velocityUp=velocityZ;
+    out.velocityMonoNs=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    return true;
   }
   int64_t FeedVelocityVector(float x,float y,float z,float yaw)override {
     assert(owner==4 && std::hypot(x,y)<=2.001 && std::abs(z)<=1.001 && yaw==0);
     if(std::hypot(x,y)>.01)++horizontalFeeds;if(std::abs(z)>.01)++verticalFeeds;
     std::lock_guard<std::mutex> lock(sampleMutex);
+    velocityX=x;velocityY=y;velocityZ=z;
     north+=x*.05;east+=y*.05;fused+=z*.05;++feeds;return 0;
   }
+};
+namespace {
+bool shortWrite=false;
+unsigned obtainCount = 0, releaseCount = 0, joystickCount = 0;
+T_DjiReturnCode obtainResult = 0, releaseResult = 0;
+}
+extern "C" T_DjiReturnCode __wrap_DjiFlightController_ObtainJoystickCtrlAuthority() {
+  ++obtainCount;
+  return obtainResult;
+}
+extern "C" T_DjiReturnCode __wrap_DjiFlightController_ReleaseJoystickCtrlAuthority() {
+  ++releaseCount;
+  return releaseResult;
+}
+namespace maicro {
+T_DjiReturnCode CheckedBulkWrite(T_DjiUsbBulkHandle, const uint8_t *, uint32_t, uint32_t *);
+}
+extern "C" T_DjiReturnCode __wrap_HalUsbBulk_WriteData(T_DjiUsbBulkHandle, const uint8_t *, uint32_t len, uint32_t *n) {
+  if(!shortWrite)*n=len;
+  return 0;  // reproduce the HAL error path that leaves *n untouched
+}
+extern "C" T_DjiReturnCode __wrap_DjiFlightController_ExecuteJoystickAction(T_DjiFlightControllerJoystickCommand) {
+  ++joystickCount;
+  uint8_t data[8]{};
+  uint32_t written=sizeof(data);
+  assert(JoystickWrite::Current());
+  auto code=CheckedBulkWrite(nullptr,data,sizeof(data),&written);
+  assert((code!=0)==shortWrite && written==(shortWrite?0:8));
+  return 0;
+}
+
+struct StalledVehicle : FakeVehicle {
+  int delayMs=0;
+  bool takeover=false;
+  std::atomic<int> nonzero{0};
+  int64_t FeedVelocityVector(float x,float y,float z,float yaw) override {
+    ++feeds;
+    if(x || y || z || yaw) {
+      ++nonzero;
+      std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+      if(takeover){owner=0;++loss;}
+    }
+    return 0;
+  }
+};
+struct InstantTakeoffVehicle : FakeVehicle {
+  int64_t FlightControlTakeoff()override{++takeoffs;state=MAICRO_FLIGHT_STATUS_IN_AIR;return 0;}
 };
 bool Until(const std::function<bool()> &condition,int ms=1200) {
   const auto end=std::chrono::steady_clock::now()+std::chrono::milliseconds(ms);
@@ -95,6 +152,62 @@ void Update(VisualTrackStore &store,uint32_t id) {
   frame.detections.push_back(p);store.Update(frame,FollowNowMs());
 }
 int main() {
+  {
+    VehicleDjiPsdk sdk;
+    assert(sdk.StartFlightControl()==0);
+    releaseResult=DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT;
+    assert(sdk.StopFlightControl()==0xe1 && sdk.LastFlightControlError()==0xe1);
+    assert(sdk.UplinkBlocked());
+    for(int i=0;i<6;++i) assert(sdk.StartFlightControl()!=0);
+    assert(obtainCount==1 && releaseCount==1);
+    assert(sdk.FeedVelocityVector(1,0,0,0)!=0 && joystickCount==0);
+    assert(sdk.FeedVelocityVector(0,0,0,0)==0 && joystickCount==1);
+  }
+  {
+    VehicleDjiPsdk sdk;
+    obtainResult=DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT;
+    assert(sdk.StartFlightControl()==0xe1 && sdk.UplinkBlocked());
+    assert(sdk.StartFlightControl()!=0 && obtainCount==2);
+  }
+  {
+    VehicleDjiPsdk sdk;
+    shortWrite=true;
+    assert(sdk.FeedVelocityVector(1,0,0,0)!=0 && sdk.UplinkBlocked());
+    shortWrite=false;
+  }
+  for(int delay : {521,450,410}) {
+    StalledVehicle vehicle;vehicle.delayMs=delay;vehicle.takeover=delay==410;
+    FlightController flight;S_FlightConf conf{};flight.Init(&vehicle,conf);
+    const std::string id(32,'c');
+    auto &motion=flight.Motion();
+    assert(motion.Request(flight,vehicle,"MOTION "+id+" move 2 0 0").find("queued")!=std::string::npos);
+    assert(Until([&]{
+      return motion.Request(flight,vehicle,"MOTION_STATUS "+id).find("joystick_send_stalled")!=std::string::npos;
+    },2000));
+    assert(vehicle.nonzero==1 && vehicle.feeds==(vehicle.takeover?1:2));
+    assert(vehicle.releases==(vehicle.takeover?0:1));
+    flight.DeInit();
+  }
+  std::cout<<"PASS 521/346ms stalls, takeover, release and obtain E1, six suppressed reacquisitions"<<std::endl;
+  MotionObservation onset;
+  assert(onset.Update(.1,1000000000,.2)==0);
+  assert(onset.Update(.4,1100000000,.2)==0);
+  assert(onset.Update(.4,1100000000,.2)==0); // repeated sample is not sustained motion
+  assert(onset.Update(.1,1200000000,.2)==0);
+  assert(onset.Update(.4,1300000000,.2)==0);
+  assert(onset.Update(.4,1450000000,.2)==1300000000);
+  {
+    InstantTakeoffVehicle takingOff;takingOff.state=MAICRO_FLIGHT_STATUS_STOPED;
+    FlightController executor;S_FlightConf conf{};executor.Init(&takingOff,conf);
+    const auto request=executor.PostSimulationTakeoff(false);assert(request);
+    std::string status;
+    assert(Until([&]{status=executor.SimulationTakeoffStatus(request);return status.find("\"phase\":\"succeeded\"")!=std::string::npos;},4500));
+    for(const char *field:{"queued_mono_ns","worker_mono_ns","authority_mono_ns","first_command_mono_ns","first_motion_mono_ns"}) {
+      assert(status.find(std::string("\"")+field+"\":")!=std::string::npos);
+      assert(status.find(std::string("\"")+field+"\":0")==std::string::npos);
+    }
+    assert(takingOff.takeoffs==1);executor.DeInit();
+  }
   auto far=FixedMotionVelocity(3,4,2),near=FixedMotionVelocity(.36,0,-.26);
   assert(std::abs(std::hypot(far.x,far.y)-2)<1e-5 && far.z==1);
   assert(near.x==2 && near.y==0 && near.z==-1);
@@ -113,6 +226,10 @@ int main() {
       return reply.find("\"phase\":\"succeeded\"")!=std::string::npos;
     },4500));
     assert(reply.find("\"altitude_source\":\"altitude_fused\"")!=std::string::npos);
+    assert(reply.find("\"first_command_mono_ns\":0")==std::string::npos);
+    assert(reply.find("\"first_motion_mono_ns\":0")==std::string::npos);
+    assert(reply.find("\"first_command_mono_ns\":")!=std::string::npos);
+    assert(reply.find("\"first_motion_mono_ns\":")!=std::string::npos);
     if(vertical) {assert(moving.horizontalFeeds==0 && moving.verticalFeeds>0);assert(std::abs(moving.fused-102)<=.251);}
     else {assert(moving.horizontalFeeds>0 && moving.verticalFeeds==0);}
     assert(moving.takeoffs==0 && moving.releases==1);executor.DeInit();

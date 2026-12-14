@@ -39,6 +39,10 @@ class RuntimeSkills:
           'label':SKILLS[name]['title'],'required_state':'air' if nested else None,
           **({'settings':nested['settings']} if nested else {})}
 
+ def discard(self,key):
+  with self.lock:entry=self.pending.pop(key,None)
+  if entry and entry[1]:self.visual.discard(entry[1]['plan_id'])
+
  def execute(self,request):
   if request.get('confirmed') is not True or request.get('mode')!=self.mode:
    raise SimulationError('请确认当前技能计划。')

@@ -5,13 +5,16 @@ import math
 from pathlib import Path
 from secrets import token_urlsafe
 import subprocess
+import os
 from threading import Lock
 from time import monotonic
 
 from ros_bridge.psdk_client import LocalController
 from ros_bridge.simulator_client import SimulationError
 from .sequence_queue import SequenceQueue, collect_sequence
+from .ros_worker import RosWorker
 from .plan_filter import NoExecutableActions, filter_basic_plan
+from diagnostics.trace import current_id, event, span
 
 
 class FlightPlans:
@@ -27,10 +30,14 @@ class FlightPlans:
         self.active = False
         self.current_id = None
         self.cancelled = False
+        self.current_trace_id=None
         self.queue = SequenceQueue()
+        self.worker = RosWorker(self.python,self.app,'flight')
 
     def altitude(self):
         state = LocalController('/workspace/m400/app/control-ipc/psdk.sock').vehicle_state()
+        event('native.telemetry_snapshot',state={k:state.get(k) for k in ('sdk_ready','telemetry_ready','flight_state',
+              'altitude_fused_m','yaw_deg','velocity_valid','velocity_health','velocity_neu_mps','velocity_mono_ns')})
         height = state.get('altitude_fused_m')
         if (state.get('telemetry_ready') is not True or type(height) not in (int,float)
                 or not math.isfinite(height)):
@@ -38,9 +45,11 @@ class FlightPlans:
         return height
 
     def prepare(self, plan):
+        event('flight.prepare.start')
         if not self.active:
             self.queue.clear()
-        state = self.status()
+        with span('flight.prepare.state'):
+            state = self.status()
         plan, discarded = filter_basic_plan(plan, state.get('flight_state'))
         steps = plan['steps']
         if not steps:
@@ -55,11 +64,18 @@ class FlightPlans:
                 self.pending.pop(next(iter(self.pending)))
             key = token_urlsafe(18)
             self.pending[key] = deepcopy(plan), now + 90
-        return {'plan_id': key, 'plan': plan, 'flight': True, 'label': '执行实机计划',
+        event('flight.prepare.end', plan_id=key, steps=len(steps))
+        return {'plan_id': key, 'plan': plan, 'flight': True, 'trace_id':current_id(), 'label': '执行实机计划',
                 'discarded_steps': discarded,
                 'required_state': 'ground' if first == 'takeoff' else 'air' if first != 'wait' else None}
 
+    def discard(self, key):
+        with self.lock:
+            removed = self.pending.pop(key,None)
+            if removed is not None and not self.pending and not self.active:self.queue.clear()
+
     def execute(self, request):
+        event('flight.execute.start', plan_id=request.get('plan_id'))
         if request.get('confirmed') is not True or request.get('mode') != 'flight':
             raise SimulationError('请提交当前实机计划。')
         key = request.get('plan_id')
@@ -73,11 +89,17 @@ class FlightPlans:
                 raise SimulationError('计划已使用或过期，请重新生成。')
             self.active, self.cancelled = True, False
             self.current_id = key
+            self.current_trace_id=current_id()
         succeeded = False
         try:
-            if self.simulator.status().get('ready'):
+            with span('flight.preflight.simulator'):
+                simulator_ready = self.simulator.status().get('ready')
+            if simulator_ready:
                 raise SimulationError('DJI Assistant 2 仿真仍在运行，请结束仿真后执行实机任务。')
-            state = self.status()
+            with span('flight.preflight.state'):
+                state = self.status()
+            if state.get('native_takeoff_active'):
+                raise SimulationError('原生起飞仍在执行，请等待飞控完成起飞。')
             if not state.get('ready') or state.get('bench_queue', {}).get('current') or state.get('bench_queue', {}).get('pending'):
                 raise SimulationError('飞控未就绪或已有无桨任务。')
             plan = entry[0]
@@ -96,15 +118,20 @@ class FlightPlans:
                     expected = 'ground'
                 elif action != 'wait' and expected != 'air':
                     raise SimulationError('移动、悬停和旋转需要飞机在空中。')
-            origin = self.altitude()
+            with span('flight.preflight.altitude'):
+                origin = self.altitude()
             self.queue.set(plan, active=True)
             with self.lock:
                 if self.blocked():
                     raise SimulationError('停止并降落正在执行，请等待飞控确认落地。')
                 if self.cancelled:
                     raise SimulationError('实机计划已停止，后续动作已取消。')
-                process = subprocess.Popen([self.python, '-m', 'ros_bridge.flight_client'], cwd=self.app,
-                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                with span('flight.process.spawn'):
+                    process=self.worker.start()
+                    if process is None:
+                        process = subprocess.Popen([self.python, '-m', 'ros_bridge.flight_client'], cwd=self.app,
+                                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                                   env=dict(os.environ,UAV_TRACE_ID=current_id(),UAV_COMPONENT='flight_client'))
                 self.process = process
             output, errors = collect_sequence(process, {'plan':plan, 'origin_altitude_m':origin}, self.queue, 420)
             print(errors.strip(), flush=True)
@@ -115,15 +142,18 @@ class FlightPlans:
                 raise SimulationError('实机执行回执与提交计划不一致。')
             self.queue.finish(True)
             succeeded = True
+            event('flight.execute.end', plan_id=key, outcome='ok')
             return result
         except subprocess.TimeoutExpired:
             raise SimulationError('实机计划执行超时，后续动作已停止。')
         finally:
             if not succeeded:
+                event('flight.execute.end', plan_id=key, outcome='error')
                 self.queue.finish(False)
             with self.lock:
                 self.process, self.active = None, False
                 self.current_id = None
+                self.current_trace_id=None
 
     def stop(self, plan_id=None):
         with self.lock:
@@ -132,6 +162,7 @@ class FlightPlans:
             self.queue.finish(False)
             self.pending.clear()
             self.cancelled = True
+            event('flight.cancel',trace_id=self.current_trace_id,plan_id=self.current_id)
             if self.process is not None and self.process.poll() is None:
                 self.process.terminate()
         return {'stopped': True}

@@ -275,13 +275,26 @@ def wav_data(raw, channel, channels=2):
 
 
 def stream(device, channel):
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from diagnostics.trace import event
+    session=os.environ.get('UAV_AUDIO_SESSION','')
+    total_samples=0
+    last_log_ns=0
     def stop(_signal, _frame):
         raise KeyboardInterrupt
 
     def write(raw, channels):
+        nonlocal total_samples,last_log_ns
         samples, _ = audio_samples(raw, channel, channels)
         sys.stdout.buffer.write(samples.tobytes())
         sys.stdout.buffer.flush()
+        total_samples+=len(samples)
+        now=time.monotonic_ns()
+        if now-last_log_ns>=1000000000:
+            event('audio.usb_delivery',trace_id=session,audio_session_id=session,
+                  at_ns=now,through_sample_index=total_samples,block_samples=len(samples),
+                  sample_rate=RATE,node=str(device),clock='usb_transfer_completion')
+            last_log_ns=now
 
     signal.signal(signal.SIGTERM, stop)
     try:

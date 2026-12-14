@@ -53,5 +53,10 @@ if(UAV_BUILD_TESTS)
   target_link_libraries(uav_visual_test ${DJI_PSDK_LIBS} ${COM_LIBS})
   # Test GPS observations without initializing a hardware SDK session.
   target_link_libraries(uav_visual_test "-Wl,--wrap=DjiFcSubscription_GetLatestValueOfTopic")
+  target_link_libraries(uav_visual_test
+      "-Wl,--wrap=DjiFlightController_ObtainJoystickCtrlAuthority"
+      "-Wl,--wrap=DjiFlightController_ReleaseJoystickCtrlAuthority"
+      "-Wl,--wrap=DjiFlightController_ExecuteJoystickAction"
+      "-Wl,--wrap=HalUsbBulk_WriteData")
   target_compile_options(uav_visual_test PRIVATE -UNDEBUG)
 endif()

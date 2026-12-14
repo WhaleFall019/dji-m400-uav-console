@@ -6,6 +6,7 @@
 
 #include <regex>
 #include <sstream>
+#include <iomanip>
 
 namespace maicro {
 namespace {
@@ -51,41 +52,68 @@ bool SimulatorOnGround() {
 
 }  // namespace
 
-uint64_t FlightController::PostSimulationTakeoff(bool simulated) {
+uint64_t FlightController::PostSimulationTakeoff(bool simulated,double targetHeightM,const std::string &traceId) {
   std::lock_guard<std::mutex> voiceLock(voiceMutex_);
   const auto stage = voiceStatus_.stage;
   if (stage != VoiceFlightStage::IDLE && stage != VoiceFlightStage::COMPLETE &&
       stage != VoiceFlightStage::FAILED) return 0;
   std::lock_guard<std::mutex> stateLock(simulationMutex_);
+  if(!traceId.empty() && traceId==simulationTraceId_)return simulationGeneration_;
+  VoiceFlightTelemetry origin{};
+  if(targetHeightM!=0 && (!std::isfinite(targetHeightM) || targetHeightM<.5 || targetHeightM>10 ||
+      !vehicle_->IsFlightCtrlReady() || !vehicle_->ReadVoiceFlightTelemetry(origin) ||
+      origin.status!=MAICRO_FLIGHT_STATUS_STOPED || !std::isfinite(origin.altitude)))return 0;
   const auto token = voiceGeneration_ + 1;
   if (!worker_.PostIfIdle(static_cast<int>(simulated ? FlightCmd::SIMULATION_TAKEOFF : FlightCmd::BASIC_TAKEOFF), token)) return 0;
   voiceGeneration_ = token;
   ++simulationGeneration_;
+  simulationTargetHeightM_=targetHeightM;simulationOriginAltitude_=origin.altitude;simulationTraceId_=traceId;
+  simulationHeightLimitFailed_=false;
   simulationPhase_ = "queued";
   simulationCode_ = 0;
   simulationReason_ = "queued";
+  simulationQueuedNs_=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  simulationWorkerNs_=simulationAuthorityNs_=simulationCommandNs_=simulationAirborneNs_=simulationAutoFinishedNs_=simulationFinishedNs_=0;
   return simulationGeneration_;
 }
 
-std::string FlightController::SimulationTakeoffStatus(uint64_t generation) {
+std::string FlightController::SimulationTakeoffStatus(uint64_t generation,const std::string &traceId) {
   std::lock_guard<std::mutex> lock(simulationMutex_);
-  if (generation != simulationGeneration_) return "{\"phase\":\"failed\",\"reason\":\"unknown_request\"}\n";
+  if ((traceId.empty() && generation != simulationGeneration_) ||
+      (!traceId.empty() && traceId!=simulationTraceId_))return "{\"phase\":\"failed\",\"reason\":\"unknown_request\"}\n";
   std::ostringstream out;
   out << "{\"phase\":\"" << simulationPhase_ << "\",\"reason\":\"" << simulationReason_
-      << "\",\"sdk_code\":\"0x" << std::hex << simulationCode_ << "\"}\n";
+      << "\",\"sdk_code\":\"0x" << std::hex << simulationCode_ << "\"" << std::dec
+      << ",\"queued_mono_ns\":" << simulationQueuedNs_ << ",\"worker_mono_ns\":" << simulationWorkerNs_
+      << ",\"authority_mono_ns\":" << simulationAuthorityNs_ << ",\"first_command_mono_ns\":" << simulationCommandNs_
+      << ",\"first_motion_mono_ns\":" << simulationAirborneNs_ << ",\"auto_finished_mono_ns\":" << simulationAutoFinishedNs_ << ",\"completed_mono_ns\":" << simulationFinishedNs_;
+  if(simulationTargetHeightM_>0)out<<std::setprecision(15)<<",\"target_height_m\":"<<simulationTargetHeightM_
+      <<",\"origin_altitude_fused_m\":"<<simulationOriginAltitude_
+      <<",\"target_altitude_fused_m\":"<<simulationOriginAltitude_+simulationTargetHeightM_;
+  if(!traceId.empty())out<<",\"queued\":true,\"request_id\":"<<simulationGeneration_;
+  out<<"}\n";
   return out.str();
 }
 
+bool FlightController::HasActiveTakeoff() {
+  std::lock_guard<std::mutex> lock(simulationMutex_);
+  return simulationPhase_=="queued" || simulationPhase_=="running";
+}
+
 void FlightController::ExecuteSimulationTakeoff(bool simulated) {
+  double targetHeight=0,originAltitude=0;std::string traceId;
   auto finish = [this](bool success, uint64_t code, const char *reason) {
     std::lock_guard<std::mutex> lock(simulationMutex_);
     simulationPhase_ = success ? "succeeded" : "failed";
     simulationCode_ = code;
     simulationReason_ = reason;
+    simulationFinishedNs_=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
   };
   {
     std::lock_guard<std::mutex> lock(simulationMutex_);
     simulationPhase_ = "running";
+    simulationWorkerNs_=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    targetHeight=simulationTargetHeightM_;originAltitude=simulationOriginAltitude_;traceId=simulationTraceId_;
   }
   VoiceFlightTelemetry state{};
   if ((simulated && !SimulatorOnGround()) || !vehicle_->ReadVoiceFlightTelemetry(state) ||
@@ -96,10 +124,22 @@ void FlightController::ExecuteSimulationTakeoff(bool simulated) {
   // The standard takeoff path includes a fixed additional climb to 3 m.
   // The simulator client applies its requested target height after auto-takeoff.
   bool obtained = false;
-  bool success = DoTakeoff(&obtained, false);
+  bool success = DoTakeoff(&obtained, false,originAltitude+targetHeight,targetHeight>0,originAltitude,traceId);
   uint64_t code = vehicle_->LastFlightControlError();
   if (!success && obtained) vehicle_->StopFlightControl();
-  finish(success, code, success ? "takeoff_complete" : "takeoff_rejected");
+  bool limitFailed=false;
+  {std::lock_guard<std::mutex> lock(simulationMutex_);limitFailed=simulationHeightLimitFailed_;}
+  finish(success, code, success ? "takeoff_complete" : limitFailed ? "height_limit_unconfirmed" : "takeoff_rejected");
+}
+
+void FlightController::RecordTakeoffTiming(const char *stage) {
+  const auto now=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  std::lock_guard<std::mutex> lock(simulationMutex_);
+  const std::string name(stage);
+  if(name=="authority")simulationAuthorityNs_=now;
+  else if(name=="command")simulationCommandNs_=now;
+  else if(name=="airborne")simulationAirborneNs_=now;
+  else if(name=="auto_finished")simulationAutoFinishedNs_=now;
 }
 
 }  // namespace maicro

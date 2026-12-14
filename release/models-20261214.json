@@ -1,0 +1,55 @@
+{
+  "captured_at_device_utc": "2026-12-14T07:30:28.500946+00:00",
+  "device": "192.168.77.2",
+  "weights_reused_without_reupload": true,
+  "device_model_files": [
+    {
+      "file": "model.gguf",
+      "source": "/home/dji/box/workspace/m400/app/model.gguf",
+      "resolved_source": "/open_app/workspaces/dji/box/workspace/m4e/app/model.gguf",
+      "bytes": 1834426336,
+      "sha256": "d04f0452fe0c9b7f5c5911be005f8a4a3e19fb358d3a65fc92d7c5d6a0aa1c75"
+    },
+    {
+      "file": "model.int8.onnx",
+      "source": "/home/dji/box/workspace/m400/app/asr-models/model.int8.onnx",
+      "resolved_source": "/open_app/workspaces/dji/box/workspace/m4e/app/asr-models/model.int8.onnx",
+      "bytes": 227330205,
+      "sha256": "90bc03034ae1bef9575f8cc798cd1519c8be8aa9e8b458a033e32017ff4d584c"
+    },
+    {
+      "file": "tokens.txt",
+      "source": "/home/dji/box/workspace/m400/app/asr-models/tokens.txt",
+      "resolved_source": "/open_app/workspaces/dji/box/workspace/m4e/app/asr-models/tokens.txt",
+      "bytes": 75354,
+      "sha256": "6c0e3b35cece259829e6cb5b8d90d13db88f61ea3a2953d11898e4b2bfd7a2e2"
+    },
+    {
+      "file": "uav_command_aliases.json",
+      "source": "/home/dji/box/workspace/m400/app/asr-models/uav_command_aliases.json",
+      "resolved_source": "/open_app/workspaces/dji/box/workspace/m4e/app/asr-models/uav_command_aliases.json",
+      "bytes": 169,
+      "sha256": "2597ec68855bcf88e85bf30d94a4c60353c78ec8aa6197f9c0693955595376c0"
+    }
+  ],
+  "existing_release": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/tag/v2026.12.10-manifold",
+  "qwen_asset": {
+    "browser_download_url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.10-manifold/qwen3-1.7b-v9-q8_0.gguf",
+    "digest": "sha256:d04f0452fe0c9b7f5c5911be005f8a4a3e19fb358d3a65fc92d7c5d6a0aa1c75",
+    "name": "qwen3-1.7b-v9-q8_0.gguf",
+    "size": 1834426336,
+    "state": "uploaded"
+  },
+  "paraformer_asset": {
+    "browser_download_url": "https://github.com/WhaleFall019/dji-m400-uav-console/releases/download/v2026.12.10-manifold/paraformer-int8-models-20261209.tar.gz",
+    "digest": "sha256:61b18b2e743f5f0de07ed39841331d72dcc213ba5c1a898fc4249548762a1959",
+    "name": "paraformer-int8-models-20261209.tar.gz",
+    "size": 209127320,
+    "state": "uploaded"
+  },
+  "paraformer_archive_member_sha256": {
+    "model.int8.onnx": "90bc03034ae1bef9575f8cc798cd1519c8be8aa9e8b458a033e32017ff4d584c",
+    "tokens.txt": "6c0e3b35cece259829e6cb5b8d90d13db88f61ea3a2953d11898e4b2bfd7a2e2",
+    "uav_command_aliases.json": "2597ec68855bcf88e85bf30d94a4c60353c78ec8aa6197f9c0693955595376c0"
+  }
+}

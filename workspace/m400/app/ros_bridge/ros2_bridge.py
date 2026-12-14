@@ -57,6 +57,7 @@ def run_ros(controller, ros_args):
     executor = None
     vehicle = None
     simulator = None
+    heartbeat = None
     try:
         node = rclpy.create_node("m4e_psdk_bridge")
         for action in (*FLIGHT_ACTIONS, BENCH_STOP):
@@ -74,8 +75,15 @@ def run_ros(controller, ros_args):
         simulator = SimulatorInterfaces(node, controller.path)
         executor = MultiThreadedExecutor(num_threads=4)
         executor.add_node(node)
+        from .bridge_health import BridgeHeartbeat
+        heartbeat=BridgeHeartbeat(controller.path)
+        # The executor itself refreshes this marker. If it stalls or dies,
+        # readers reject the marker after 1.5 s instead of assuming readiness.
+        node.create_timer(0.25,heartbeat.publish)
+        heartbeat.publish()
         executor.spin()
     finally:
+        if heartbeat is not None:heartbeat.close()
         if executor is not None:
             executor.shutdown()
         if vehicle is not None:

@@ -115,6 +115,9 @@ class VisionControl:
                 'plan':deepcopy(plan),'label':{'follow':'开始人员跟踪','recon':'开始定向侦察','stop_follow':'停止跟踪'}[step['action']],
                 'settings':{k:v for k,v in args.items() if not k.startswith('_')}}
 
+    def discard(self,key):
+        with self.lock:self.pending.pop(key,None)
+
     def execute(self,request):
         if request.get('confirmed') is not True or request.get('mode')!=self.mode:
             raise SimulationError('请确认当前实机视觉计划。')

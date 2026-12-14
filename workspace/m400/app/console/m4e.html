@@ -156,6 +156,11 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border-radius:
 <script>
 const $ = (id) => document.getElementById(id);
 const radioReplies = new Map();
+const commandTimings = new Map();
+const newTraceId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), v=>v.toString(16).padStart(2,"0")).join("");
+function localTiming(traceId,stage,data) {
+  try {window.UavNative?.logTiming?.(traceId,stage,JSON.stringify({...data,webview_ms:performance.now()}));} catch(_) {}
+}
 window.uavReply = (id, result) => {
   const callback = radioReplies.get(id);
   if (callback) { radioReplies.delete(id); callback(result); }
@@ -170,8 +175,12 @@ function radioPost(path, body) {
     }, 455000);
     radioReplies.set(id, result => {
       clearTimeout(timeout);
-      if (result.status >= 200 && result.status < 300) resolve(result.body);
-      else reject(new Error(result.body?.error || "图传请求失败。"));
+      if (result.status >= 200 && result.status < 300) {
+        if (result.body && result._transport_ms) result.body._transport_ms = result._transport_ms;
+        if (result.body) {result.body._mop_trace=result._mop_trace;result.body._rpc_id=id;}
+        resolve(result.body);
+      }
+      else {const error=new Error(result.body?.error || "图传请求失败。");error.transport=result._transport_ms;reject(error);}
     });
     window.UavNative.request(id, path, body);
   });
@@ -220,6 +229,7 @@ const audioFramesPerSecond = 40;
 const maxRecordingSeconds = 30;
 const flightLabels = {ground:"在地面", motors_on_ground:"地面电机运行", air:"在空中", unknown:"未知"};
 const readinessLabels = {
+  psdk_uplink_blocked: "PSDK 上行异常，请用遥控器确认控制权。恢复后需重新下达任务。",
   bridge_unavailable: "本机 PSDK 执行端暂未连接",
   ros2_unavailable: "起飞或降落的 ROS2 服务暂未就绪",
   controller_read_only: "已接通 PSDK 遥测，执行处于只读状态",
@@ -336,19 +346,27 @@ function update() {
     const stage = tasks?.active && stages[tasks.stage];
     $("benchCurrent").textContent = "正在执行　" + (tasks?.active && steps[index] ? (stage || actionText(steps[index])) : "无");
     if (stage) $("phase").textContent = stage;
-    $("benchPending").replaceChildren(...steps.map((step, i) => {
+    const queued = progress?.queued_commands || [];
+    const items = steps.map((step, i) => {
       const item = document.createElement("li");
       item.textContent = actionText(step) + (i < index ? " · 已完成" : tasks.active && i === index ? " · 执行中" : tasks.failed ? " · 已停止" : " · 待执行");
       return item;
-    }));
-    if (!steps.length) { const item = document.createElement("li"); item.textContent = "无"; $("benchPending").append(item); }
+    });
+    for (const q of queued) {
+      if (q.planned) continue;
+      const item = document.createElement("li");
+      item.textContent = `语音指令「${q.text || "待规划"}」 · 正在解析入队（第 ${q.position || 1} 条）`;
+      items.push(item);
+    }
+    $("benchPending").replaceChildren(...items);
+    if (!items.length) { const item = document.createElement("li"); item.textContent = "无"; $("benchPending").append(item); }
     $("benchTelemetry").hidden = true;
   }
   $("modeMetric").textContent = simulation ? "仿真模拟" : bench ? "无桨启停测试" : "正常任务";
   $("flightMetric").textContent = flightLabels[sdk.flight_state] || flightLabels.unknown;
   $("battery").textContent = Number.isInteger(sdk.battery_percent) ? sdk.battery_percent + "%" : "暂无读数";
   $("dot").classList.toggle("ok", sdk.ready);
-  $("health").textContent = sdk.ready ? "控制链路已连接" : "等待接入";
+  $("health").textContent = sdk.psdk_uplink_blocked ? "飞控上行异常" : sdk.ready ? "控制链路已连接" : "等待接入";
 }
 
 async function readStatus() {
@@ -409,7 +427,11 @@ async function post(path, body, contentType = "application/json") {
     return radioPost("/api/m400/record/upload", JSON.stringify({op:"finish", upload_id:upload.upload_id}));
   }
   if (window.UavNative && contentType === "application/json") return radioPost(path, body);
-  const response = await fetch(path, {method:"POST", body, headers:{"Content-Type":contentType}});
+  const headers = {"Content-Type":contentType};
+  if (contentType === "application/json") {
+    try { const id=JSON.parse(body).trace_id; if(id) headers["X-UAV-Trace"]=id; } catch (_) {}
+  }
+  const response = await fetch(path, {method:"POST", body, headers});
   const result = await response.json();
   if (!response.ok) {
     throw Object.assign(new Error(result.error || "处理失败。"), {
@@ -464,9 +486,9 @@ function actionText(step) {
   if (step.skill === "person_detect") return step.args?.enabled === false ? "停止人员识别" : "人员识别";
   if (step.skill) return {person_follow:"人员跟踪",directional_recon:"定向侦察",visual_stop:"停止视觉任务"}[step.skill] || step.skill;
   const p = step.params || {};
-  const dirs = {forward:"前",backward:"后",left:"左",right:"右",up:"上",down:"下"};
+  const dirs = {forward:"前",backward:"后",left:"左",right:"右",up:"上",down:"下",north:"正北",south:"正南",east:"正东",west:"正西",northeast:"东北",southeast:"东南",southwest:"西南",northwest:"西北"};
   if (step.action === "relative_move") return `向${dirs[p.direction] || "指定方向"}飞行${p.distance_m == null ? "（距离待补充）" : p.distance_m + " 米"}`;
-  if (step.action === "rotate") return `向${dirs[p.direction] || "指定方向"}转${p.angle_deg == null ? "（角度待补充）" : p.angle_deg + " 度"}`;
+  if (step.action === "rotate") return p.heading_deg != null ? `转向绝对方位 ${p.heading_deg} 度` : `向${dirs[p.direction] || "指定方向"}转${p.angle_deg == null ? "（角度待补充）" : p.angle_deg + " 度"}`;
   if (step.action === "takeoff") return "起飞" + (p.target_height_m == null ? "" : "至 " + p.target_height_m + " 米");
   if (step.action === "hover" || step.action === "wait") return (step.action === "hover" ? "悬停 " : "等待 ") + (p.duration_s == null ? "（时长待补充）" : p.duration_s + " 秒");
   return {land:"降落",return_home:"返航"}[step.action] || step.action || "条件动作";
@@ -478,12 +500,33 @@ function showPlan(plan) {
   $("actionMetric").textContent = plan.label;
 }
 
-async function showVoicePreview(text, current = () => true, mode = $("mode").value) {
+async function showVoicePreview(text, current = () => true, mode = $("mode").value, traceId = newTraceId()) {
   const endpoint = {
     flight: "/api/m400/flight/plan",
     simulation: "/api/m400/simulator/plan",
   }[mode] || "/api/plan";
-  const preview = await post(endpoint, JSON.stringify({text, mode, vision_epoch:sdk.vision?.epoch}));
+  const start = performance.now();
+  const timing = commandTimings.get(traceId) || {receivedAt:start};
+  timing.plan_submit_after_text_ms = start-timing.receivedAt;
+  const planTiming={};
+  for(const [key,value] of Object.entries(timing))if(!key.endsWith("At") && Number.isFinite(value))planTiming[key]=value;
+  const preview = await post(endpoint, JSON.stringify({text, mode, vision_epoch:sdk.vision?.epoch,
+    trace_id:traceId,client_timing:planTiming}));
+  timing.plan_roundtrip_ms = performance.now()-start;
+  timing.planReadyAt = performance.now();
+  for(const [key,value] of Object.entries(preview._transport_ms || {})) timing["plan_"+key]=value;
+  commandTimings.set(traceId,timing);
+  localTiming(traceId,"rc.plan_received",timing);
+  if(commandTimings.size>32)commandTimings.delete(commandTimings.keys().next().value);
+  for(const name of ["flight_plan","simulation_plan"])if(preview[name])preview[name].trace_id=traceId;
+  if(!preview.flight_plan && !preview.simulation_plan) {
+    const data={};for(const [key,value] of Object.entries(timing))if(!key.endsWith("At") && Number.isFinite(value))data[key]=value;
+    post("/api/m400/diagnostics/event",JSON.stringify({trace_id:traceId,event_name:"rc.plan_received",client_timing:data})).catch(()=>{});
+  }
+  return displayVoicePreview(preview,current);
+}
+
+function displayVoicePreview(preview,current = () => true) {
   if (!current()) return;
   $("modelOutput").hidden = false;
   $("previewInput").textContent = "模型输入　" + preview.input_text;
@@ -557,11 +600,29 @@ $("emergencyLand").onclick = async () => {
     update();
   }
 };
-async function submitPlan({plan_id, simulation, flight, vision, plan, skill}) {
+async function submitPlan({plan_id, simulation, flight, vision, plan, skill, trace_id, voice_session_id}) {
   if (interrupted) return;
   plannedQueue = null;
   $("phase").textContent = "正在提交";
   message("正在等待 ROS2 服务回执…");
+  trace_id = trace_id || newTraceId();
+  const timing = commandTimings.get(trace_id) || {};
+  const submittedAt = performance.now();
+  const client_timing = {};
+  for(const [key,value] of Object.entries(timing))if(!key.endsWith("At") && Number.isFinite(value))client_timing[key]=value;
+  if(timing.planReadyAt)client_timing.execute_submit_after_plan_ms=submittedAt-timing.planReadyAt;
+  if(timing.receivedAt)client_timing.text_to_execute_submit_ms=submittedAt-timing.receivedAt;
+  const request = {plan_id,confirmed:true,trace_id,client_timing};
+  if(voice_session_id)request.voice_session_id=voice_session_id;
+  if(timing.delivery)request.client_delivery=timing.delivery;
+  if(timing.delivery_transport)request.client_transport=timing.delivery_transport;
+  localTiming(trace_id,"rc.execute_submitted",client_timing);
+  const recordReceipt = result => {
+    const data={execute_roundtrip_ms:performance.now()-submittedAt};
+    for(const [key,value] of Object.entries(result?._transport_ms || {}))data["execute_"+key]=value;
+    localTiming(trace_id,"rc.execute_result",data);
+    post("/api/m400/diagnostics/event",JSON.stringify({trace_id,client_timing:data,client_transport:result?._transport_ms?.attempts})).catch(()=>{});
+  };
   try {
     if (vision) {
       if (skill !== "visual_stop" && !(skill === "person_detect" && plan?.steps?.[0]?.args?.enabled === false)
@@ -569,7 +630,8 @@ async function submitPlan({plan_id, simulation, flight, vision, plan, skill}) {
       const mode = simulation ? "simulation" : "flight";
       $("phase").textContent = simulation ? "提交仿真视觉技能" : "提交实机视觉技能";
       const result = await post(simulation ? "/api/m400/simulator/execute" : "/api/m400/flight/execute",
-        JSON.stringify({plan_id, confirmed:true, mode}));
+        JSON.stringify({...request, mode}));
+      recordReceipt(result);
       if (interrupted) return;
       if (result.stopped || result.detection_requested && result.enabled === false) {
         recognitionStopPending = true;
@@ -595,7 +657,8 @@ async function submitPlan({plan_id, simulation, flight, vision, plan, skill}) {
     if (flight) {
       $("phase").textContent = "实机执行中";
       message("M400 正在执行任务，等待飞控动作结果…");
-      const result = await post("/api/m400/flight/execute", JSON.stringify({plan_id, confirmed:true, mode:"flight"}));
+      const result = await post("/api/m400/flight/execute", JSON.stringify({...request, mode:"flight"}));
+      recordReceipt(result);
       if (interrupted) return;
       $("phase").textContent = "实机任务完成";
       message(`实机已完成 ${result.completed.length} 个动作。`);
@@ -604,7 +667,8 @@ async function submitPlan({plan_id, simulation, flight, vision, plan, skill}) {
     if (simulation) {
       $("phase").textContent = "仿真执行中";
       message("正在等待仿真执行端返回动作结果…");
-      const result = await post("/api/m400/simulator/execute", JSON.stringify({plan_id, confirmed:true, mode:"simulation"}));
+      const result = await post("/api/m400/simulator/execute", JSON.stringify({...request, mode:"simulation"}));
+      recordReceipt(result);
       if (interrupted) return;
       $("phase").textContent = "仿真动作完成";
       $("actionMetric").textContent = "仿真执行";
@@ -621,6 +685,7 @@ async function submitPlan({plan_id, simulation, flight, vision, plan, skill}) {
     };
     message(action[result.action] + "已入队，动作结果以飞控状态为准。");
   } catch (error) {
+    recordReceipt({_transport_ms:error.transport});
     if (interrupted) return;
     $("phase").textContent = simulation ? "仿真执行失败" : "任务未完成";
     throw error;
@@ -999,23 +1064,85 @@ async function listenForSimulation() {
 
 async function listenOnManifold() {
   const mode = $("mode").value;
-  const recording = await post("/api/m400/record/start", "{}");
+  const recording = await post("/api/m400/record/start", JSON.stringify({mode,onboard_planning:mode!=="bench"}));
+  const onboard = recording.planning === "onboard";
   const stopCapture = () => post("/api/m400/record/stop", JSON.stringify(recording));
   if (interrupted) {
     await stopCapture().catch(() => {});
     return;
   }
-  let closed = false, polling = false, after = 0;
+  let closed = false, polling = false, after = 0, lastPollStartedAt = 0;
+  let onboardChain = Promise.resolve();
+  let onboardExecuting = false;
+  const onboardPending = new Set();
+  const onboardReadySeen = new Set();
+  const receiveOnboardTask = (task, pollStartedAt, pollResult={}) => {
+    if(task.recording_id!==recording.recording_id || task.mode!==mode || !task.trace_id)return;
+    const traceId=task.trace_id;
+    if(onboardReadySeen.has(traceId))return;
+    if(task.phase==="dropped") {message(task.error || "本句未提交。",true);return;}
+    if(task.phase==="error") {
+      onboardPending.delete(traceId);voiceProcessing=onboardPending.size>0;
+      if(!voiceProcessing)$("phase").textContent="指令未提交";
+      message(task.error || "本机规划失败，请重新下达指令。",true);update();return;
+    }
+    if(task.phase==="waiting") {
+      onboardPending.add(traceId);voiceProcessing=true;
+      message(`已加入指令队列（第 ${task.queue_position || 1} 条）：${task.text || "新指令"}，等待当前任务完成。`);
+      readStatus();update();return;
+    }
+    if(task.phase!=="planning" && task.phase!=="ready")return;
+    onboardPending.add(traceId);voiceProcessing=true;
+    if(task.phase==="planning") {
+      if(onboardPending.size===1){$("phase").textContent="正在理解语音";message("妙算正在规划任务…");}
+      update();return;
+    }
+    onboardReadySeen.add(traceId);
+    if(onboardReadySeen.size>64)onboardReadySeen.delete(onboardReadySeen.values().next().value);
+    const receivedAt=performance.now();
+    const timing=commandTimings.get(traceId) || {receivedAt};
+    timing.planReadyAt=receivedAt;
+    timing.onboard_plan_delivery_poll_ms=receivedAt-pollStartedAt;
+    timing.delivery_transport=pollResult._transport_ms?.attempts;
+    timing.delivery={delivery_id:pollResult._delivery?.delivery_id,rpc_id:pollResult._rpc_id,
+      exchange_id:pollResult._mop_trace?.exchange_id};
+    commandTimings.set(traceId,timing);
+    localTiming(traceId,"rc.plan_received",{...timing,source:"onboard"});
+    onboardChain=onboardChain.then(async()=>{
+      try {
+        if(closed || interrupted || $("mode").value!==mode)return;
+        const preview=task.preview;
+        if(!preview || preview.trace_id!==traceId)throw new Error("语音规划任务编号不一致。");
+        const plan=mode==="flight"?preview.flight_plan:preview.simulation_plan;
+        if(plan && (plan.voice_session_id!==recording.recording_id || plan.trace_id!==traceId))
+          throw new Error("语音计划与监听会话不一致。");
+        clearPlan(true);$("text").value=preview.input_text || "";
+        displayVoicePreview(preview,()=>!closed);
+        if(!plan?.plan_id){message(preview.analysis || "本句没有可执行动作。",true);return;}
+        onboardExecuting=true;
+        await submitPlan(plan);
+        if(!closed)message("动作已完成，正在监听下一条指令。");
+      } catch(error) {if(!closed)message(error.message,true);}
+      finally {
+        onboardExecuting=false;
+        onboardPending.delete(traceId);voiceProcessing=onboardPending.size>0;update();
+      }
+    });
+  };
   const stop = () => {
     closed = true;
+    if(onboard){onboardPending.clear();if(!onboardExecuting)voiceProcessing=false;}
     clearInterval(timer);
     stopRecording = null;
     stopRadioListening = null;
     update();
   };
   const poll = async () => {
-    if (closed || polling) return;
+    if (closed || polling || onboardExecuting && performance.now()-lastPollStartedAt<1000) return;
     polling = true;
+    const pollStartedAt=performance.now();
+    const pollInterval=lastPollStartedAt ? pollStartedAt-lastPollStartedAt : 0;
+    lastPollStartedAt=pollStartedAt;
     try {
       const result = await post("/api/m400/record/poll", JSON.stringify({...recording, after}));
       if (closed) return;
@@ -1027,19 +1154,38 @@ async function listenOnManifold() {
       }
       for (const event of result.events) {
         after = event.sequence;
+        if(onboard && event.voice_task){receiveOnboardTask(event.voice_task,pollStartedAt,result);continue;}
         if (event.error) { message(event.error, true); continue; }
         const transcript = event.transcript;
         if (!transcript) continue;
+        const traceId=transcript.trace_id || newTraceId();
+        localTiming(traceId,"rc.text_received",{text:transcript.corrected_text || transcript.raw_text || transcript.text,
+          poll_roundtrip_ms:performance.now()-pollStartedAt,poll_interval_ms:pollInterval,transport:result._transport_ms});
         const text = transcript.corrected_text?.trim() || (transcript.raw_text || transcript.text || "").trim();
         if (!text || /^[嗯呃哦啊额唔\s，。！？、,.!?]+$/u.test(text)) {
           showTranscript(transcript, "未听到可提交的指令。");
           continue;
         }
+        if(onboard) {
+          if(event.onboard_planning!==true){message("语音规划协议不一致，请重新开始监听。",true);continue;}
+          showTranscript(transcript);
+          const timing={receivedAt:performance.now(),transcript_poll_roundtrip_ms:performance.now()-pollStartedAt,
+            transcript_poll_start_interval_ms:pollInterval};
+          for(const [key,value] of Object.entries(result._transport_ms || {}))timing["transcript_poll_"+key]=value;
+          commandTimings.set(traceId,timing);
+          if(commandTimings.size>32)commandTimings.delete(commandTimings.keys().next().value);
+          continue;
+        }
         if (voiceProcessing) {
           showTranscript(transcript, "上一条任务正在处理，本句未提交。");
+          post("/api/m400/diagnostics/event",JSON.stringify({trace_id:traceId,event_name:"rc.voice_dropped",reason:"previous_voice_task_processing"})).catch(()=>{});
           continue;
         }
         showTranscript(transcript);
+        const timing={receivedAt:performance.now(),transcript_poll_roundtrip_ms:performance.now()-pollStartedAt,
+          transcript_poll_start_interval_ms:pollInterval};
+        for(const [key,value] of Object.entries(result._transport_ms || {}))timing["transcript_poll_"+key]=value;
+        commandTimings.set(traceId,timing);
         voiceProcessing = true;
         (async () => {
           try {
@@ -1055,7 +1201,7 @@ async function listenOnManifold() {
             }
             $("phase").textContent = "正在理解语音";
             message("正在解析指令和动作参数…");
-            const preview = await showVoicePreview(text, () => !closed, mode);
+            const preview = await showVoicePreview(text, () => !closed, mode, traceId);
             if (closed) return;
             const plan = mode === "flight" ? preview.flight_plan : preview.simulation_plan;
             if (!plan?.plan_id) {
@@ -1072,10 +1218,11 @@ async function listenOnManifold() {
           } finally { voiceProcessing = false; update(); }
         })();
       }
+      if(onboard && result.current_voice_task)receiveOnboardTask(result.current_voice_task,pollStartedAt,result);
     } catch (error) { if (!closed) message(error.message, true); }
     finally { polling = false; }
   };
-  const timer = setInterval(poll, 800);
+  const timer = setInterval(poll, 250);
   stopRadioListening = stop;
   stopRecording = () => {
     stop();

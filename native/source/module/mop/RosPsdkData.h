@@ -29,6 +29,7 @@ class RosPsdkData {
   static void ReceiveImage(T_DjiPerceptionImageInfo info, uint8_t *pixels, uint32_t size);
   void Run();
   void Serve(int client, const std::string &request);
+  std::string Telemetry() const;
   void SendStereo(int client, uint64_t previous);
   void EnableStereo(int client, bool enable);
   void Camera(int client, const std::string &request);
@@ -44,6 +45,7 @@ class RosPsdkData {
   bool stereo_enabled_ = false;
   bool camera_ready_ = false;
   std::array<bool, 9> owned_topics_{};
+  std::array<bool, 9> available_topics_{};
   Pair latest_;
   Pair paired_;
   uint64_t pair_sequence_ = 0;

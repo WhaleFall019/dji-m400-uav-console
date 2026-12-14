@@ -15,6 +15,7 @@ from m4e_interfaces.srv import GetCapabilities
 
 from .psdk_client import BridgeError
 from .ros2_psdk_interfaces import DataSocket, MAP, sample
+from diagnostics.trace import event
 
 
 def _motion_args(kind, request):
@@ -87,24 +88,42 @@ class VehicleInterfaces:
 
     def execute(self, goal, kind, action):
         goal_id = bytes(goal.goal_id.uuid).hex()
+        event('ros.server.execute', trace_id=goal_id, native_goal_id=goal_id, kind=kind)
         try:
             if goal.is_cancel_requested:
                 goal.canceled()
                 return action.Result(success=False, reason="client_cancel")
+            event('native.submit', trace_id=goal_id, native_goal_id=goal_id)
             reply = self.controller.start_motion(goal_id, kind, _motion_args(kind, goal.request))
+            event('native.ack', trace_id=goal_id, native_goal_id=goal_id, accepted=reply.get('accepted'))
             if not reply.get("accepted"):
                 goal.abort()
                 return action.Result(success=False, reason=reply.get("reason", "native_rejected"))
             cancel_sent = False
-            deadline = monotonic() + 47
+            deadline = monotonic() + (167 if reply.get('waypoint_count')==4 else 47)
+            seen_running = False
+            seen_timing=set()
             while rclpy.ok() and monotonic() < deadline:
                 if goal.is_cancel_requested and not cancel_sent:
                     self.controller.cancel_motion(goal_id)
                     cancel_sent = True
                 reply = self.controller.motion_status(goal_id)
+                for field,stage in [('queued_mono_ns','native.queued'),('worker_mono_ns','native.worker'),
+                                    ('authority_mono_ns','native.authority'),('first_command_mono_ns','native.first_command'),
+                                    ('first_motion_mono_ns','native.first_motion')]:
+                    stamp=reply.get(field)
+                    if type(stamp) is int and stamp>0 and field not in seen_timing:
+                        seen_timing.add(field)
+                        event(stage,trace_id=goal_id,native_goal_id=goal_id,at_ns=stamp,
+                              observation_criterion='yaw_rate_3dps_or_axis_speed_0.2mps',confirmation_ms=150,
+                              motion_observation_available=reply.get('motion_observation_available'))
                 phase = reply.get("phase")
+                if phase == 'running' and not seen_running:
+                    seen_running = True
+                    event('native.running', trace_id=goal_id, native_goal_id=goal_id)
                 reason = reply.get("reason", "invalid_native_reply")
                 if phase not in ("queued", "running"):
+                    event('native.result', trace_id=goal_id, native_goal_id=goal_id, phase=phase, reason=reason)
                     if phase == "succeeded":
                         goal.succeed()
                     elif phase == "canceled" and goal.is_cancel_requested:
@@ -112,7 +131,10 @@ class VehicleInterfaces:
                     else:
                         goal.abort()
                     return action.Result(success=phase == "succeeded", reason=reason)
-                goal.publish_feedback(action.Feedback(phase=reason))
+                feedback=reason
+                if reply.get('waypoint_count'):
+                    feedback='waypoint:'+str(reply.get('waypoint_index',0))
+                goal.publish_feedback(action.Feedback(phase=feedback))
                 sleep(0.12)
             reason = "action_timeout"
         except BridgeError:

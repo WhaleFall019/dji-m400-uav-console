@@ -16,6 +16,10 @@ struct VoiceFlightTelemetry {
   float32_t altitude;
   float32_t yawDeg;
   uint32_t landings;
+  bool velocityValid=false;
+  uint8_t velocityHealth=0;
+  float32_t velocityNorth=0,velocityEast=0,velocityUp=0;
+  int64_t velocityMonoNs=0,attitudeMonoNs=0;
 };
 
 class VehicleBase {
@@ -51,12 +55,15 @@ public:
   // 飞控模块是否可用
   virtual bool IsFlightCtrlReady(void) = 0;
   // 开始飞行控制(获取控制权)
+  virtual bool UplinkBlocked() const { return false; }
   virtual int64_t StartFlightControl(void) = 0;
   // 停止飞行控制(释放控制权)
   virtual int64_t StopFlightControl(void) = 0;
   virtual FlightControlOwner ControlOwnerSnapshot() const { return FlightControlOwner::UNKNOWN; }
   // 起飞
   virtual int64_t FlightControlTakeoff(void) = 0;
+  // SDK brake/hover action, only used after fresh telemetry confirms IN_AIR.
+  virtual int64_t FlightControlBrake() { return -1; }
   // 降落
   virtual int64_t FlightControlLanding(void) = 0;
   virtual uint64_t LastFlightControlError() const { return 0; }

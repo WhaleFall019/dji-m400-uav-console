@@ -4,7 +4,11 @@ import json
 from math import radians
 import sys
 
-from planner.command_params import DIRECTION_VECTORS, MOTION_STATES, valid_params
+from math import isfinite
+from planner.command_params import (
+    DIRECTION_VECTORS, GROUND_DIRECTION_VECTORS, MOTION_STATES,
+    ground_move_to_body, heading_delta_deg, valid_params,
+)
 
 
 SERVERS = {
@@ -19,17 +23,28 @@ class MotionError(ValueError):
     pass
 
 
-def goal_fields(step):
+def goal_fields(step, yaw_deg=None):
     if not isinstance(step, dict) or step.keys() != {"action", "params"}:
         raise MotionError("请提交有明确参数的单步动作。")
     action, params = step["action"], step["params"]
     if not isinstance(action, str) or action not in MOTION_STATES or not valid_params(action, params):
         raise MotionError("动作参数不完整或超出接口类型范围。")
     if action == "relative_move":
-        x, y, z = DIRECTION_VECTORS[params["direction"]]
+        direction = params["direction"]
         distance = params["distance_m"]
+        if direction in GROUND_DIRECTION_VECTORS:
+            if type(yaw_deg) not in (int, float) or not isfinite(yaw_deg):
+                raise MotionError("绝对方向移动需要有效机头航向遥测。")
+            fx, fy, fz = ground_move_to_body(direction, distance, yaw_deg)
+            return {"forward_m": fx, "left_m": fy, "up_m": fz}
+        x, y, z = DIRECTION_VECTORS[direction]
         return {"forward_m": float(x * distance), "left_m": float(y * distance), "up_m": float(z * distance)}
     if action == "rotate":
+        if "heading_deg" in params:
+            if type(yaw_deg) not in (int, float) or not isfinite(yaw_deg):
+                raise MotionError("绝对航向转向需要有效机头航向遥测。")
+            delta = heading_delta_deg(params["heading_deg"], yaw_deg)
+            return {"yaw_radians": -radians(delta)}
         sign = 1 if params["direction"] == "left" else -1
         return {"yaw_radians": sign * radians(params["angle_deg"])}
     if action == "hover":
